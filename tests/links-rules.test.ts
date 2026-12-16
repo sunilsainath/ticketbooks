@@ -33,6 +33,6 @@ describe("checklist: blocked by an open ticket", () => {
   it("only counts a blocker the viewer cannot see", () => {
     const r = computeChecklist({ ...base, blockedBy: [{ key: "A-1", blocker: "SECRET-7", hidden: true }] }).items.find((i) => i.id === "links")!.reason;
     expect(r).not.toContain("SECRET-7");
-    expect(r).toContain("1 blocked by tickets you can't see");
+    expect(r).toContain("1 blocking link involving tickets you can't see");
   });
 });

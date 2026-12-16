@@ -8,6 +8,7 @@ import * as comps from "@/lib/tickets/components";
 import { projectActivity } from "@/lib/tickets/activity";
 import * as rel from "@/lib/releases/service";
 import * as wiki from "@/lib/wiki/service";
+import { redactLinkHistory, HIDDEN_TICKET } from "@/lib/tickets/links";
 
 /** Integration tests against the real database, using scratch data removed afterwards. */
 const db = new PrismaClient();
@@ -61,13 +62,13 @@ describe("ticket links", () => {
   it("links both ways, shows each side its own wording and records history on both tickets", async () => {
     const a = await mkTicket(), b = await mkTicket();
     await addLink(admin, a.key, { ticketKey: b.key, type: "BLOCKS" });
-    expect((await linksOf(admin, a.id)).map((l) => [l.relation, l.ticket.key])).toEqual([["BLOCKS", b.key]]);
-    expect((await linksOf(admin, b.id)).map((l) => [l.relation, l.ticket.key])).toEqual([["BLOCKED_BY", a.key]]);
+    expect((await linksOf(admin, a.id)).links.map((l) => [l.relation, l.ticket.key])).toEqual([["BLOCKS", b.key]]);
+    expect((await linksOf(admin, b.id)).links.map((l) => [l.relation, l.ticket.key])).toEqual([["BLOCKED_BY", a.key]]);
     const [ha] = await hist(a.id, "link"), [hb] = await hist(b.id, "link");
     expect(ha).toMatchObject({ userId: admin.id, newValue: `blocks ${b.key}`, oldValue: null });
     expect(hb).toMatchObject({ userId: admin.id, newValue: `is blocked by ${a.key}` });
     await removeLink(admin, b.key, { ticketKey: a.key, type: "BLOCKED_BY" }); // removable from either side
-    expect(await linksOf(admin, a.id)).toEqual([]);
+    expect(await linksOf(admin, a.id)).toEqual({ links: [], hidden: 0 });
     expect((await hist(a.id, "link")).at(-1)).toMatchObject({ newValue: null, oldValue: `blocks ${b.key}` });
     expect((await hist(b.id, "link")).at(-1)).toMatchObject({ newValue: null, oldValue: `is blocked by ${a.key}` });
     await expect(removeLink(admin, a.key, { ticketKey: b.key, type: "BLOCKS" })).rejects.toMatchObject({ status: 400 });
@@ -93,8 +94,9 @@ describe("ticket links", () => {
     await addLink(emp, mine.key, { ticketKey: visible.key, type: "RELATES" });
     // a link to a ticket the viewer later cannot see is left out of what they get
     await addLink(admin, mine.key, { ticketKey: hidden.key, type: "BLOCKS" });
-    expect((await linksOf(emp, mine.id)).map((l) => l.ticket.key)).toEqual([visible.key]);
-    expect(await linksOf(admin, mine.id)).toHaveLength(2);
+    expect((await linksOf(emp, mine.id)).links.map((l) => l.ticket.key)).toEqual([visible.key]);
+    expect((await linksOf(admin, mine.id)).links).toHaveLength(2);
+    expect((await linksOf(emp, mine.id)).hidden).toBe(1);
   });
 
   it("holds a release back while a ticket in it is blocked by an open ticket", async () => {
@@ -116,6 +118,49 @@ describe("ticket links", () => {
     // done blocker, or a link that is only RELATES, lets it through
     await updateTicket(admin, blocker.key, { statusId: doneId });
     expect(await items(admin)).toMatchObject({ ok: true });
+  });
+});
+
+describe("link visibility", () => {
+  it("RELATES can be removed from either side", async () => {
+    const a = await mkTicket(), b = await mkTicket();
+    await addLink(admin, a.key, { ticketKey: b.key, type: "RELATES" });
+    expect((await removeLink(admin, b.key, { ticketKey: a.key, type: "RELATES" })).links).toEqual([]);
+  });
+
+  it("redacts link history and counts links for a viewer who cannot see the other ticket", async () => {
+    const mine = await mkTicket({ assigneeId: emp.id });
+    const secret = await mkTicket({ title: "Secret title" });
+    await addLink(admin, secret.key, { ticketKey: mine.key, type: "BLOCKS" });
+    const rows = await hist(mine.id, "link");
+    expect(rows[0].newValue).toContain(secret.key);
+    expect(rows[0].message).not.toContain("Secret title");
+    const forEmp = await redactLinkHistory(emp, rows);
+    expect(JSON.stringify(forEmp)).not.toContain(secret.key);
+    expect(forEmp[0].newValue).toBe(`is blocked by ${HIDDEN_TICKET}`);
+    expect((await redactLinkHistory(admin, rows))[0].newValue).toContain(secret.key);
+    // the project feed redacts the same way
+    const feed = await projectActivity(emp, projectKey, { field: "link", limit: 100 });
+    expect(feed.history.length).toBeGreaterThan(0);
+    expect(JSON.stringify(feed.history)).not.toContain(secret.key);
+    expect((await linksOf(emp, mine.id))).toMatchObject({ links: [], hidden: 1 });
+  });
+
+  it("names neither end of a blocking link to a viewer who cannot see it, but the gate still counts it", async () => {
+    const r = await rel.createRelease(manager, projectKey, { version: "7.9.0" });
+    const shipped = await mkTicket({ assigneeId: emp.id }), blocker = await mkTicket();
+    await db.ticket.update({ where: { id: shipped.id }, data: { statusId: doneId } });
+    await rel.addTickets(manager, r.id, [shipped.key]);
+    await addLink(admin, blocker.key, { ticketKey: shipped.key, type: "BLOCKS" });
+    const item = async (v: SessionUser) => (await rel.checklistFor(await rel.findRelease(r.id), v)).items.find((i) => i.id === "links")!;
+    const asEmp = await item(emp); // sees the blocked ticket, not the blocker
+    expect(asEmp.ok).toBe(false);
+    expect(asEmp.reason).not.toContain(blocker.key);
+    expect(asEmp.reason).toContain("1 blocking link involving tickets you can't see");
+    const asOut = await item(outsider); // sees neither
+    expect(asOut.ok).toBe(false);
+    expect(asOut.reason).not.toContain(shipped.key);
+    expect(asOut.reason).not.toContain(blocker.key);
   });
 });
 

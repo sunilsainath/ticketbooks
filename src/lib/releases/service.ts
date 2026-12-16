@@ -79,7 +79,7 @@ export async function checklistFor(r: ReleaseRow, viewer: SessionUser): Promise<
     // open tickets that block a ticket of this release (whether or not the blocker is in the release)
     db.ticketLink.findMany({
       where: { type: "BLOCKS", to: { deletedAt: null, releases: { some: { releaseId: r.id } } }, from: { deletedAt: null, status: { category: { not: "DONE" } } } },
-      select: { fromId: true, from: { select: { key: true } }, to: { select: { key: true } } },
+      select: { fromId: true, toId: true, from: { select: { key: true } }, to: { select: { key: true } } },
     }),
   ]);
   const visibleBlockers = new Set((await db.ticket.findMany({ where: { id: { in: blockers.map((b) => b.fromId) }, ...scopeOf(viewer) }, select: { id: true } })).map((t) => t.id));
@@ -88,7 +88,7 @@ export async function checklistFor(r: ReleaseRow, viewer: SessionUser): Promise<
     status: r.status, version: r.version, releasedVersions: released.map((x) => x.version),
     // The checklist covers ALL tickets so the gate stays correct; ones the viewer can't see are only counted.
     tickets: rows.map((x) => ({ key: x.ticket.key, statusCategory: x.ticket.status.category, hidden: !seen.has(x.ticketId) })),
-    blockedBy: blockers.map((b) => ({ key: b.to.key, blocker: b.from.key, hidden: !visibleBlockers.has(b.fromId) })),
+    blockedBy: blockers.map((b) => ({ key: b.to.key, blocker: b.from.key, hidden: !visibleBlockers.has(b.fromId) || !seen.has(b.toId) })),
     plan: plan ? { key: plan.key, counts: countOutcomes(points) } : null,
     signedOff: Boolean(r.signedOffById),
   });

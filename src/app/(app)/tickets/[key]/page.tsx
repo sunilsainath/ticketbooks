@@ -54,7 +54,7 @@ type Meta = {
 
 type Payload = {
   ticket: TicketDetail;
-  links: LinkRow[];
+  links: LinkRow[]; hiddenLinks?: number;
   comments: unknown[]; history: unknown[]; attachments: AttachmentRow[]; emails: EmailRow[];
   permissions: { canEdit: boolean; canChangeStatus?: boolean; canAssign: boolean; canClaim: boolean; canDelete: boolean };
 };
@@ -285,7 +285,7 @@ export default function TicketPage() {
           <Attachments attachments={data.attachments} onUpload={uploadFile} />
 
           {/* Links */}
-          <LinksSection ticketKey={t.key} links={data.links ?? []} canEdit={p.canEdit} onChange={load} />
+          <LinksSection ticketKey={t.key} links={data.links ?? []} hidden={data.hiddenLinks ?? 0} canEdit={p.canEdit} onChange={load} />
 
           {/* Tabs */}
           <section className="rounded-xl border bg-card shadow-sm">

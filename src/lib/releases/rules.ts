@@ -49,7 +49,7 @@ export type ChecklistInput = {
   releasedVersions: string[];
   /** hidden: the viewer may not see this ticket, so it is only counted, never named */
   tickets: { key: string; statusCategory: string; hidden?: boolean }[];
-  /** "key is blocked by an open ticket": one entry per open blocker; hidden = the viewer may not see the blocker, so it is only counted */
+  /** "key is blocked by an open ticket": one entry per open blocker; hidden = the viewer may not see the blocker or the blocked ticket, so it is only counted */
   blockedBy?: { key: string; blocker: string; hidden?: boolean }[];
   /** null = no test plan linked */
   plan: { key: string; counts: OutcomeCounts } | null;
@@ -78,7 +78,7 @@ export function computeChecklist(i: ChecklistInput): Checklist {
   const blocks = i.blockedBy ?? [];
   const seenBlocks = blocks.filter((b) => !b.hidden), unseenBlocks = blocks.length - seenBlocks.length;
   add("links", "No ticket in the release is blocked by an open ticket", blocks.length
-    ? { ok: false, reason: `${blocks.length} blocked: ${[...seenBlocks.slice(0, 5).map((b) => `${b.key} by ${b.blocker}`), ...(seenBlocks.length > 5 ? ["..."] : []), ...(unseenBlocks ? [`${unseenBlocks} blocked by tickets you can't see`] : [])].join(", ")}` }
+    ? { ok: false, reason: `${blocks.length} blocked: ${[...seenBlocks.slice(0, 5).map((b) => `${b.key} by ${b.blocker}`), ...(seenBlocks.length > 5 ? ["..."] : []), ...(unseenBlocks ? [`${unseenBlocks} blocking link${unseenBlocks === 1 ? "" : "s"} involving tickets you can't see`] : [])].join(", ")}` }
     : { ok: true, reason: "Nothing is blocked" });
 
   if (i.plan) {

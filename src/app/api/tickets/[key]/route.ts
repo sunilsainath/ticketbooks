@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { authRoute, parseBody, ok } from "@/lib/api";
 import { forbidden, notFound } from "@/lib/errors";
 import { computeSla, getSlaPolicy } from "@/lib/sla";
-import { linksOf } from "@/lib/tickets/links";
+import { linksOf, redactLinkHistory } from "@/lib/tickets/links";
 import { releasesOfTicket } from "@/lib/releases/service";
 import { updateTicket, archiveTicket, canViewTicket } from "@/lib/tickets/service";
 
@@ -73,8 +73,9 @@ export const GET = authRoute(async (_req, user, ctx: Ctx) => {
       sla: computeSla({ dueDate: t.dueDate, resolveDueAt: t.resolveDueAt, statusCategory: t.status.category }, await getSlaPolicy()),
     },
     comments,
-    links,
-    history,
+    links: links.links,
+    hiddenLinks: links.hidden,
+    history: await redactLinkHistory(user, history),
     attachments,
     emails,
     permissions: {

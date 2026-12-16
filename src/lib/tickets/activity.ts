@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { notFound } from "@/lib/errors";
+import { redactLinkHistory } from "@/lib/tickets/links";
 import { ticketScopeFor, type SessionUser } from "@/lib/rbac";
 
 export const activityQuerySchema = z.object({
@@ -33,5 +34,5 @@ export async function projectActivity(actor: SessionUser, projectKey: string, q:
     ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
   });
   const page = rows.slice(0, limit);
-  return { project, history: page, nextCursor: rows.length > limit ? page[page.length - 1].id : null };
+  return { project, history: await redactLinkHistory(actor, page), nextCursor: rows.length > limit ? page[page.length - 1].id : null };
 }

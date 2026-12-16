@@ -16,7 +16,7 @@ export type LinkRow = {
 };
 
 /** Links to other tickets, grouped by what they say ("blocks", "is blocked by", ...). Editors can add and remove. */
-export default function LinksSection({ ticketKey, links, canEdit, onChange }: { ticketKey: string; links: LinkRow[]; canEdit: boolean; onChange: () => Promise<void> }) {
+export default function LinksSection({ ticketKey, links, hidden = 0, canEdit, onChange }: { ticketKey: string; links: LinkRow[]; hidden?: number; canEdit: boolean; onChange: () => Promise<void> }) {
   const { toast } = useToast();
   const [type, setType] = useState<Relation>("BLOCKS");
   const [other, setOther] = useState("");
@@ -36,7 +36,7 @@ export default function LinksSection({ ticketKey, links, canEdit, onChange }: { 
     }
   };
 
-  if (!links.length && !canEdit) return null;
+  if (!links.length && !hidden && !canEdit) return null;
   return (
     <section className="rounded-xl border bg-card p-4 shadow-sm" data-testid="ticket-links">
       <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Links ({links.length})</h2>
@@ -60,7 +60,8 @@ export default function LinksSection({ ticketKey, links, canEdit, onChange }: { 
           </ul>
         </div>
       ))}
-      {!links.length && <p className="mb-2 text-xs text-muted-foreground">No linked tickets.</p>}
+      {hidden > 0 && <p className="mb-2 text-xs text-muted-foreground" data-testid="hidden-links">{hidden} more linked ticket{hidden === 1 ? "" : "s"} you don't have access to.</p>}
+      {!links.length && !hidden && <p className="mb-2 text-xs text-muted-foreground">No linked tickets.</p>}
       {canEdit && (
         <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (other.trim()) void run("POST", { ticketKey: other.trim(), type }, "Link added"); }}>
           <div className="w-40"><Select value={type} onChange={(e) => setType(e.target.value as Relation)} className="h-8 text-xs" aria-label="Link type">
