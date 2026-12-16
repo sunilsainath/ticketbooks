@@ -306,7 +306,9 @@ export async function updateTicket(actor: SessionUser, key: string, patch: Updat
   }
 
   // Validate FKs early to return 400 instead of 500 (P2003)
-  const nextLabels = Array.isArray(labelIds) ? await assertLabelsForProject(before.projectId, labelIds) : null;
+  const nextLabels = Array.isArray(labelIds)
+    ? await assertLabelsForProject(before.projectId, labelIds, (await db.ticketLabel.findMany({ where: { ticketId: before.id }, select: { labelId: true } })).map((l) => l.labelId))
+    : null;
   if (data.statusId) {
     const s = await db.status.findUnique({ where: { id: String(data.statusId) } });
     if (!s) throw badRequest("Invalid status");

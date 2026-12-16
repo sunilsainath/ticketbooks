@@ -1,4 +1,4 @@
-import { marked } from "marked";
+import { Marked } from "marked";
 import DOMPurify from "dompurify";
 
 /**
@@ -41,6 +41,15 @@ const LINE_BLOCKS = new Set(["DIV", "P", "SECTION", "ARTICLE"]);
 
 const escapeText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
+// Text reaches marked already escaped (see escapeText), so code must not be escaped a second time.
+const md = new Marked({
+  gfm: true, breaks: true, async: false,
+  renderer: {
+    codespan: ({ text }) => `<code>${text}</code>`,
+    code: ({ text }) => `<pre><code>${text}</code></pre>\n`,
+  },
+});
+
 /** Exported for tests. Converts the markdown runs in a stored body to HTML; output is NOT sanitized. */
 export function markdownFromStored(src: string): string {
   const body = new DOMParser().parseFromString(`<body>${src}</body>`, "text/html").body;
@@ -52,7 +61,7 @@ export function markdownFromStored(src: string): string {
       // the editor stores leading spaces as &nbsp; and ">" as &gt;; markdown needs the plain characters
       .map((l) => l.replace(/^(?:&nbsp;| )+/, (m) => " ".repeat(m.split(/&nbsp;| /).length - 1)).replace(/^(\s*)&gt;/, "$1>"))
       .join("\n");
-    if (text.trim()) out.push(marked.parse(text, { gfm: true, breaks: true, async: false }) as string);
+    if (text.trim()) out.push(md.parse(text) as string);
     lines = [""];
   };
   const newLine = () => lines.push("");

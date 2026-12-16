@@ -56,3 +56,14 @@ describe("sanitizeHtml", () => {
     expect(sanitizeHtml('<div onclick="x()">mail</div>')).toBe("<div>mail</div>");
   });
 });
+
+describe("code with < and &", () => {
+  it("shows them once, not double-escaped", () => {
+    const inline = renderRichText("use `a < b && c` here");
+    expect(inline).toContain("<code>a &lt; b &amp;&amp; c</code>");
+    const fenced = renderRichText("```\nif (a < b && c) {}\n```");
+    expect(fenced).toContain("if (a &lt; b &amp;&amp; c) {}");
+    const typed = renderRichText("<div>`x &lt; y &amp; z`</div>");
+    expect(typed).toContain("<code>x &lt; y &amp; z</code>");
+  });
+});

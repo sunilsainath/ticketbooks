@@ -79,6 +79,16 @@ describe("tags on tickets", () => {
   });
 });
 
+describe("tickets tagged across projects before the check", () => {
+  it("can still add and remove tags while keeping the old one", async () => {
+    const t = await createTicket(admin, { projectId, typeId, title: "Legacy tags" });
+    await db.ticketLabel.create({ data: { ticketId: t.id, labelId: ids.foreign } });
+    await updateTicket(admin, t.key, { labelIds: [ids.foreign, ids.ui] });
+    const now = await db.ticketLabel.findMany({ where: { ticketId: t.id } });
+    expect(now.map((l) => l.labelId).sort()).toEqual([ids.foreign, ids.ui].sort());
+  });
+});
+
 describe("activity on related work items", () => {
   it("shows a new sub-task on the parent", async () => {
     const parent = await createTicket(admin, { projectId, typeId, title: "Parent" });

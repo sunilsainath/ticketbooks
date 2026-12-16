@@ -15,11 +15,15 @@ export function labelsForProject(projectId: string) {
   return db.label.findMany({ where: { OR: [{ projectId }, { projectId: null }] }, orderBy: { name: "asc" } });
 }
 
-/** Rejects ids that don't exist or belong to another project. Returns the labels, de-duplicated. */
-export async function assertLabelsForProject(projectId: string, labelIds: string[]) {
+/**
+ * Rejects ids that don't exist or belong to another project. Returns the labels, de-duplicated.
+ * `alreadyOn`: tags the ticket carries today stay allowed, so tickets tagged across projects
+ * before this check existed can still be edited.
+ */
+export async function assertLabelsForProject(projectId: string, labelIds: string[], alreadyOn: string[] = []) {
   const ids = [...new Set(labelIds)];
   if (!ids.length) return [];
-  const found = await db.label.findMany({ where: { id: { in: ids }, OR: [{ projectId }, { projectId: null }] } });
+  const found = await db.label.findMany({ where: { id: { in: ids }, OR: [{ projectId }, { projectId: null }, { id: { in: alreadyOn } }] } });
   if (found.length !== ids.length) throw badRequest("One or more labels don't exist or belong to another project");
   return found;
 }
