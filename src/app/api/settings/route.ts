@@ -48,13 +48,16 @@ export const PATCH = authRoute(async (req, user) => {
     if (typeof value !== "object" || value === null || Array.isArray(value)) throw badRequest("Setting value must be an object");
     stored = value as Record<string, unknown>;
     if (key === "email") {
-      // a blank password keeps the saved one (GET never returns it); smtpPasswordSet is display-only
+      // A blank password keeps the saved one (GET never returns it), but only for the same server and account:
+      // otherwise pointing smtpHost elsewhere would send the saved password there. smtpPasswordSet is display-only.
       const { smtpPasswordSet: _shown, ...rest } = stored as Record<string, unknown>;
       stored = rest;
       if (!rest.smtpPassword) {
         const current = await db.setting.findUnique({ where: { key: "email" } });
-        const saved = (current?.value as { smtpPassword?: string } | undefined)?.smtpPassword;
-        stored = saved ? { ...rest, smtpPassword: saved } : rest;
+        const cur = (current?.value ?? {}) as Record<string, unknown>;
+        const sameServer = ["smtpHost", "smtpPort", "smtpUser"].every((k) => String(cur[k] ?? "") === String(rest[k] ?? ""));
+        if (cur.smtpPassword && sameServer) stored = { ...rest, smtpPassword: cur.smtpPassword };
+        else if (cur.smtpPassword && rest.provider === "smtp") throw badRequest("Enter the SMTP password again: the server or username changed");
       }
     }
   }

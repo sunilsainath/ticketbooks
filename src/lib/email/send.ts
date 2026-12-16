@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { db } from "@/lib/db";
 import { getMailProvider, type MailMessage } from "./provider";
 import type { EmailTemplateKey } from "@/lib/constants";
@@ -31,8 +32,9 @@ export async function queueEmail(opts: {
       attempts: 0,
     },
   });
-  // Fire-and-forget: never block the request path
-  void attemptSend(row.id);
+  // Never block the request path. after() keeps a serverless function (Vercel) alive until the send finishes;
+  // a bare un-awaited promise can be frozen with the response and sit PENDING until the daily cron retry.
+  try { after(() => attemptSend(row.id)); } catch { void attemptSend(row.id); } // outside a request (scripts, tests)
 }
 
 export async function attemptSend(emailEventId: string): Promise<boolean> {

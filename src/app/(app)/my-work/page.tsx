@@ -42,8 +42,14 @@ function MyWorkInner() {
   const urlTab = params.get("tab");
   const [tab, setTab, tabReady] = useSavedState<string>("my-work", "tab", "assigned");
   const [statusFilter, setStatusFilter, statusReady] = useSavedState("my-work", "status", "");
-  useEffect(() => { if (tabReady && urlTab && urlTab !== tab) setTab(urlTab); }, [tabReady, urlTab]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ready = tabReady && statusReady && (!urlTab || tab === urlTab);
+  // a ?tab= link wins over the saved tab, once; after that the tabs switch freely
+  const [urlApplied, setUrlApplied] = useState(false);
+  useEffect(() => {
+    if (!tabReady || urlApplied) return;
+    if (urlTab && urlTab !== tab) setTab(urlTab);
+    setUrlApplied(true);
+  }, [tabReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ready = tabReady && statusReady && urlApplied;
   const [rows, setRows] = useState<Row[] | null>(null);
   const [statuses, setStatuses] = useState<{ id: string; name: string }[]>([]);
   const [mentions, setMentions] = useState<{ id: string; title: string; body: string | null; createdAt: string; ticket?: { key: string; title: string } | null }[] | null>(null);

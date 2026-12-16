@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Bell } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Skeleton, EmptyState } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/providers";
@@ -18,12 +19,13 @@ type Item = {
 
 export default function NotificationsPage() {
   const [items, setItems] = useState<Item[] | null>(null);
-  const [onlyUnread, setOnlyUnread] = useState(false);
+  const [onlyUnread, setOnlyUnread, ready] = useSavedState("notifications", "onlyUnread", false);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const { toast } = useToast();
 
   const load = useCallback(async () => {
+    if (!ready) return;
     try {
       const d = await api<{ items: Item[]; total: number }>("/api/notifications?page=" + page + (onlyUnread ? "&unread=true" : ""));
       setItems(d.items);
@@ -32,7 +34,7 @@ export default function NotificationsPage() {
       toast({ title: e instanceof ApiError ? e.message : "Failed to load", variant: "error" });
       setItems([]);
     }
-  }, [page, onlyUnread, toast]);
+  }, [page, onlyUnread, ready, toast]);
 
   useEffect(() => { void load(); }, [load]);
 
