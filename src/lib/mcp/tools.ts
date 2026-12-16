@@ -3,6 +3,8 @@
  * in-process, so validation, RBAC, audit, notifications and emails behave
  * identically. The caller is resolved from the Bearer token by getSessionUser().
  */
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { getSessionUser } from "@/lib/auth/session";
 import * as me from "@/app/api/auth/me/route";
 import * as meta from "@/app/api/meta/route";
 import * as dashboard from "@/app/api/dashboard/route";
@@ -433,7 +435,7 @@ export const TOOLS: Tool[] = [
 const v = (a: Args, k: string) => (a[k] === undefined || a[k] === null || a[k] === "" ? "?" : String(a[k]));
 export const IRREVERSIBLE: Record<string, (a: Args) => string | null> = {
   delete_ticket: (a) => `Deletes ticket ${v(a, "key")}. It disappears from every list and nothing in the app or MCP can restore it.`,
-  bulk_update_tickets: (a) => `Applies "${v(a, "action")}" to ${Array.isArray(a.ticketKeys) ? a.ticketKeys.length : "?"} tickets at once. There is no bulk undo; each ticket would have to be fixed by hand.`,
+  bulk_update_tickets: (a) => `Applies "${v(a, "action")}" to ${Array.isArray(a.keys) ? a.keys.length : "?"} tickets at once (${Array.isArray(a.keys) ? a.keys.join(", ") : "?"}). There is no bulk undo; each ticket would have to be fixed by hand.`,
   delete_comment: (a) => `Deletes comment ${v(a, "id")}. It can't be restored.`,
   delete_team: (a) => `Permanently deletes team ${v(a, "id")}; its projects are left without a team.`,
   delete_user: (a) => `Permanently deletes user ${v(a, "id")} with their sessions, watches and notifications.`,
@@ -455,6 +457,32 @@ export const IRREVERSIBLE: Record<string, (a: Args) => string | null> = {
   delete_wiki_page: (a) => `Deletes wiki page ${v(a, "id")}. Nothing in the app or MCP can restore it.`,
 };
 
+/*
+ * The confirm value is a code the warning hands out, bound to the caller, the tool and these exact arguments, valid
+ * 10 minutes. So an assistant can't skip the warning by sending confirm on its first call, or reuse a code for other
+ * arguments. It proves the warning was shown for this call; that a person said yes is still up to the assistant.
+ */
+const CONFIRM_TTL_MS = 10 * 60_000;
+const canon = (x: unknown): unknown =>
+  Array.isArray(x) ? x.map(canon) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canon((x as Args)[k])])) : x;
+// ponytail: keyed off a server-only secret that always exists (DATABASE_URL) unless SESSION_SECRET is set
+const confirmSig = (userId: string, name: string, args: Args, exp: number) =>
+  createHmac("sha256", "mcp-confirm:" + (process.env.SESSION_SECRET || process.env.DATABASE_URL || ""))
+    .update(JSON.stringify([userId, name, canon(args), exp])).digest("base64url");
+export const confirmCode = (userId: string, name: string, args: Args, now = Date.now()) => {
+  const exp = now + CONFIRM_TTL_MS;
+  return `${exp}.${confirmSig(userId, name, args, exp)}`;
+};
+function confirmOk(code: unknown, userId: string, name: string, args: Args): boolean {
+  if (typeof code !== "string") return false;
+  const [expRaw, sig] = code.split(".");
+  const exp = Number(expRaw);
+  if (!Number.isFinite(exp) || exp < Date.now() || !sig) return false;
+  const want = Buffer.from(confirmSig(userId, name, args, exp));
+  const got = Buffer.from(sig);
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
 
 export function listTools() {
@@ -462,8 +490,8 @@ export function listTools() {
     const irr = !!IRREVERSIBLE[t.name];
     return {
       name: t.name,
-      description: irr ? t.description + " IRREVERSIBLE: the first call only returns a warning; repeat it with confirm: true after the user agrees." : t.description,
-      inputSchema: { type: "object", properties: irr ? { ...t.props, confirm: bool("true only after the user has agreed to the warning this tool returned") } : t.props ?? {}, required: t.required ?? [] },
+      description: irr ? t.description + " IRREVERSIBLE: the first call only returns a warning and a confirm code; after the user agrees, repeat the call with the same arguments plus that confirm code." : t.description,
+      inputSchema: { type: "object", properties: irr ? { ...t.props, confirm: str("The code from this tool's warning, sent only after the user agreed") } : t.props ?? {}, required: t.required ?? [] },
       annotations: { readOnlyHint: t.method === "GET", destructiveHint: irr || t.method === "DELETE" },
     };
   });
@@ -478,8 +506,12 @@ export async function callTool(name: string, rawArgs: Args, origin: string, forw
   const tool = byName.get(name)!;
   const { confirm, ...args } = rawArgs; // confirm is ours: never forwarded to the route
   const warning = IRREVERSIBLE[name]?.(args);
-  if (warning && confirm !== true) {
-    return { content: [{ type: "text", text: `NOT DONE - needs the user's confirmation. ${warning}\nShow the user this warning and ask whether to go ahead. Only if they say yes, call ${name} again with the same arguments plus confirm: true.` }] };
+  if (warning) {
+    const userId = (await getSessionUser())?.id ?? "";
+    if (!confirmOk(confirm, userId, name, args)) {
+      const again = confirm === undefined ? "" : "The confirm code was missing, expired or for different arguments. ";
+      return { content: [{ type: "text", text: `NOT DONE - needs the user's confirmation. ${again}${warning}\nShow the user this warning and ask whether to go ahead. Only if they say yes, call ${name} again with exactly the same arguments plus confirm: "${confirmCode(userId, name, args)}" (valid 10 minutes).` }] };
+    }
   }
   const call = async (init: RequestInit, a: Args) => {
     const rest = { ...a };

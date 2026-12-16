@@ -8,7 +8,7 @@ import type { SessionUser } from "@/lib/rbac";
 let current: SessionUser | null = null;
 vi.mock("@/lib/auth/session", async (orig) => ({ ...(await orig<typeof import("@/lib/auth/session")>()), getSessionUser: async () => current }));
 
-const { listTools, callTool, IRREVERSIBLE } = await import("@/lib/mcp/tools");
+const { listTools, callTool, IRREVERSIBLE, confirmCode } = await import("@/lib/mcp/tools");
 const { updateRolePermissions } = await import("@/lib/roles");
 
 const db = new PrismaClient();
@@ -18,6 +18,8 @@ const actor = (id: string, permissions: string[]): SessionUser => ({
   status: "ACTIVE", teamId: null, teamName: null, managedTeamIds: [], roleId: "r", roleName: "x", permissions, prefs: {},
 });
 const call = (name: string, args: Record<string, unknown>) => callTool(name, args, "http://localhost", "127.0.0.1");
+const text = (r: { content: unknown[] }) => (r.content[0] as { text: string }).text;
+const codeIn = (t: string) => /confirm: "([^"]+)"/.exec(t)?.[1];
 let admin: SessionUser, userId = "", projectId = "";
 
 beforeAll(async () => {
@@ -69,11 +71,26 @@ describe("irreversible tools need confirm", () => {
     const label = await db.label.create({ data: { name: `doomed-${stamp}`, color: "#ff0000", projectId } });
     const first = await call("delete_tag", { id: label.id });
     expect(first.isError).toBeFalsy();
-    expect((first.content[0] as { text: string }).text).toMatch(/^NOT DONE.*removes it from every ticket/s);
+    expect(text(first)).toMatch(/^NOT DONE.*removes it from every ticket/s);
     expect(await db.label.count({ where: { id: label.id } })).toBe(1);
-    const second = await call("delete_tag", { id: label.id, confirm: true });
+    const second = await call("delete_tag", { id: label.id, confirm: codeIn(text(first)) });
     expect(second.isError).toBeFalsy();
     expect(await db.label.count({ where: { id: label.id } })).toBe(0);
+  });
+  it("confirm can't be skipped, reused for other arguments, borrowed or kept past 10 minutes", async () => {
+    current = admin;
+    const a = await db.label.create({ data: { name: `keep-a-${stamp}`, color: "#ff0000", projectId } });
+    const b = await db.label.create({ data: { name: `keep-b-${stamp}`, color: "#ff0000", projectId } });
+    const codeForA = codeIn(text(await call("delete_tag", { id: a.id })))!;
+    const tries = [
+      { id: a.id, confirm: true }, // sent up front, never warned
+      { id: b.id, confirm: codeForA }, // code for other arguments
+      { id: a.id, confirm: confirmCode("someone-else", "delete_tag", { id: a.id }) }, // another user's code
+      { id: a.id, confirm: confirmCode(userId, "delete_tag", { id: a.id }, Date.now() - 11 * 60_000) }, // expired
+      { id: a.id, confirm: codeForA.replace(/.$/, (c) => (c === "A" ? "B" : "A")) }, // tampered
+    ];
+    for (const args of tries) expect(text(await call("delete_tag", args)), JSON.stringify(args)).toMatch(/^NOT DONE/);
+    expect(await db.label.count({ where: { id: { in: [a.id, b.id] } } })).toBe(2);
   });
   it("a QA deployment needs no confirm, a PROD success does", () => {
     expect(IRREVERSIBLE.record_deployment({ project: "X", version: "1.0.0", environment: "QA" })).toBeNull();
