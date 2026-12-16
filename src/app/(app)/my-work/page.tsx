@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BellRing, Eye, CheckCircle2, UserCheck, PenSquare, History } from "lucide-react";
 import { api } from "@/lib/client";
-import { Skeleton, EmptyState, Select } from "@/components/ui/field";
+import { Skeleton, EmptyState, Select, FilterSelect } from "@/components/ui/field";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge, PriorityBadge, TypeIcon, DueBadge } from "@/components/tickets/badges";
 import { cn, dueLabel, timeAgo } from "@/lib/utils";
@@ -107,10 +107,10 @@ function MyWorkInner() {
       </div>
 
       {(tab === "assigned") && (
-        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-44" aria-label="Status filter">
-          <option value="">All statuses</option>
+        <div><FilterSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Status filter">
+          <option value="">Status</option>
           {statuses.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </Select>
+        </FilterSelect></div>
       )}
 
       {tab === "mentioned" ? (

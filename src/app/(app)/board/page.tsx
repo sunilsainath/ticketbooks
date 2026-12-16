@@ -8,7 +8,7 @@ import {
   useDroppable, useDraggable, type DragStartEvent, type DragEndEvent,
 } from "@dnd-kit/core";
 import { api, ApiError } from "@/lib/client";
-import { Select, Skeleton } from "@/components/ui/field";
+import { Select, Skeleton, FilterSelect, ClearFilters } from "@/components/ui/field";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge, PriorityBadge, TypeIcon, DueBadge, LabelChip, SlaBadge } from "@/components/tickets/badges";
 import { useToast } from "@/components/providers";
@@ -148,23 +148,23 @@ function BoardInner() {
             <button onClick={() => setViewMode("board")} className={cn("rounded-md px-3 py-1.5 text-xs font-medium transition-colors", viewMode === "board" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>Board</button>
             <button onClick={() => setViewMode("list")} className={cn("rounded-md px-3 py-1.5 text-xs font-medium transition-colors", viewMode === "list" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>List</button>
           </div>
-          <Select value={projectId} onChange={(e) => { setProjectId(e.target.value); router.replace("/board?projectId=" + e.target.value); }} className="w-48" aria-label="Select project">
+          <Select value={projectId} onChange={(e) => { setProjectId(e.target.value); router.replace("/board?projectId=" + e.target.value); }} className="h-8 w-auto max-w-[16rem] rounded-full text-xs font-semibold" aria-label="Select project">
             {projects.length === 0 && <option value="">No projects</option>}
             {projects.map((p) => <option key={p.id} value={p.id}>{p.key} - {p.name}</option>)}
           </Select>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Select value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} className="w-48" aria-label="Filter by assignee">
-          <option value="">All assignees</option>
+        <FilterSelect value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} aria-label="Filter by assignee">
+          <option value="">Assignee</option>
           <option value="unassigned">Unassigned</option>
           {users.map((u) => <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>)}
-        </Select>
-        <Select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="w-44" aria-label="Filter by priority">
-          <option value="">All priorities</option>
+        </FilterSelect>
+        <FilterSelect value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} aria-label="Filter by priority">
+          <option value="">Priority</option>
           {priorities.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </Select>
-        {hasFilters && <button onClick={clearFilters} className="text-xs font-medium text-primary hover:underline">Clear filters</button>}
+        </FilterSelect>
+        <ClearFilters count={[assigneeFilter, priorityFilter].filter(Boolean).length} onClear={clearFilters} />
         {filteredCards && <span className="text-xs text-muted-foreground">{filteredCards.length} of {cards?.length ?? 0} tickets</span>}
       </div>
 

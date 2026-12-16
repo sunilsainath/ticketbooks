@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ScrollText, Search } from "lucide-react";
 import { api } from "@/lib/client";
-import { Input, Skeleton, EmptyState, Select } from "@/components/ui/field";
+import { Input, Skeleton, EmptyState, Select, FilterSelect, SearchField } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 
 type Log = {
@@ -48,11 +48,10 @@ export default function AuditLogsPage() {
         <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight"><ScrollText className="h-5 w-5 text-primary" /> Audit Logs</h1>
         <span className="text-xs text-muted-foreground">Immutable security &amp; activity trail</span>
         <div className="ml-auto flex items-center gap-2">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void load()} placeholder="Search user or entity..." className="w-56" aria-label="Search audit logs" />
-          <Select value={action} onChange={(e) => { setAction(e.target.value); setPage(1); }} className="w-44" aria-label="Filter action">
-            {ACTIONS.map((a) => <option key={a} value={a}>{a || "All actions"}</option>)}
-          </Select>
-          <Button variant="secondary" onClick={() => { setPage(1); void load(); }}><Search className="h-3.5 w-3.5" /></Button>
+          <SearchField value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { setPage(1); void load(); } }} placeholder="Search user or entity" aria-label="Search audit logs" />
+          <FilterSelect value={action} onChange={(e) => { setAction(e.target.value); setPage(1); }} aria-label="Filter action">
+            {ACTIONS.map((a) => <option key={a} value={a}>{a || "Action"}</option>)}
+          </FilterSelect>
         </div>
       </div>
 

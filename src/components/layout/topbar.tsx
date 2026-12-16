@@ -141,19 +141,18 @@ export function Topbar({ user }: { user: SessionUser }) {
 
 function NotificationBell({ unread, onRead }: { user: SessionUser; unread: number; onRead: () => void }) {
   const [items, setItems] = useState<NotificationItem[] | null>(null);
-  const loadedOnce = useRef(false);
+  const [failed, setFailed] = useState(false);
 
+  // Runs each time the panel opens (it mounts on open); the last list stays on screen while it refreshes.
   const load = useCallback(async () => {
-    const d = await api<{ items: NotificationItem[] }>("/api/notifications?page=1");
-    setItems(d.items);
-  }, []);
-
-  const openChange = () => {
-    if (!loadedOnce.current) {
-      loadedOnce.current = true;
-      void load();
+    setFailed(false);
+    try {
+      const d = await api<{ items: NotificationItem[] }>("/api/notifications?page=1");
+      setItems(d.items);
+    } catch {
+      setFailed(true);
     }
-  };
+  }, []);
 
   const markAll = async () => {
     await api("/api/notifications", { method: "POST", json: { action: "markAllRead" } });
@@ -173,13 +172,16 @@ function NotificationBell({ unread, onRead }: { user: SessionUser; unread: numbe
       </span>
     } width="w-80">
       {() => (
-        <div onMouseDown={openChange}>
+        <div>
+          <LoadOnMount load={load} />
           <div className="flex items-center justify-between px-3.5 py-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notifications</p>
             <button onClick={markAll} className="text-[11px] font-medium text-primary hover:underline">Mark all read</button>
           </div>
           <div className="max-h-96 overflow-y-auto border-t">
-            {!items ? (
+            {failed && !items ? (
+              <p className="px-3.5 py-6 text-center text-xs text-muted-foreground">Couldn't load notifications. <button onClick={() => void load()} className="font-medium text-primary hover:underline">Retry</button></p>
+            ) : !items ? (
               <div className="space-y-2 p-3">{[...Array(4)].map((_, i) => <div key={i} className="h-10 animate-pulse rounded-md bg-muted" />)}</div>
             ) : items.length === 0 ? (
               <p className="px-3.5 py-6 text-center text-xs text-muted-foreground">You are all caught up.</p>
@@ -208,4 +210,10 @@ function NotificationBell({ unread, onRead }: { user: SessionUser; unread: numbe
       )}
     </Dropdown>
   );
+}
+
+/** Calls load once when mounted: the dropdown only renders its children while open. */
+function LoadOnMount({ load }: { load: () => Promise<void> }) {
+  useEffect(() => { void load(); }, [load]);
+  return null;
 }

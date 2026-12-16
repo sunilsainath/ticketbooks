@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
 import { Button } from "@/components/ui/button";
-import { Select, Skeleton } from "@/components/ui/field";
+import { Select, Skeleton, FilterSelect } from "@/components/ui/field";
 import { StatusPill } from "@/components/releases/shared";
 import { fmtDate } from "@/lib/utils";
 
@@ -47,9 +47,9 @@ export default function ReleasesCalendarPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="flex flex-1 items-center gap-2 text-lg font-bold tracking-tight"><CalendarDays className="h-5 w-5 text-primary" /> Releases</h1>
-        <div className="w-44"><Select value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project filter">
-          <option value="">All projects</option>{projects.map((k) => <option key={k} value={k}>{k}</option>)}
-        </Select></div>
+        <FilterSelect value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project filter">
+          <option value="">Project</option>{projects.map((k) => <option key={k} value={k}>{k}</option>)}
+        </FilterSelect>
         <Button variant="outline" size="sm" onClick={() => shift(-1)} aria-label="Previous month"><ChevronLeft className="h-4 w-4" /></Button>
         <span className="w-36 text-center text-sm font-semibold" data-testid="cal-month">{label}</span>
         <Button variant="outline" size="sm" onClick={() => shift(1)} aria-label="Next month"><ChevronRight className="h-4 w-4" /></Button>

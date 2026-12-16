@@ -16,7 +16,7 @@ export function SlaBadge({ sla, size = "md" }: { sla?: SlaInfo | null; size?: "s
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1 rounded-md border border-destructive/40 bg-destructive/10 font-semibold text-destructive",
+          "inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-destructive/40 bg-destructive/10 font-semibold text-destructive",
           size === "sm" ? "px-1 py-0.5 text-[9px]" : "px-1.5 py-0.5 text-[10px]"
         )}
         title={`SLA breached - due date passed${sla.hoursOverdue != null ? ` (${fmtHours(sla.hoursOverdue)} ago)` : ""}`}
@@ -30,7 +30,7 @@ export function SlaBadge({ sla, size = "md" }: { sla?: SlaInfo | null; size?: "s
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning/10 font-medium text-warning",
+          "inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-warning/40 bg-warning/10 font-medium text-warning",
           size === "sm" ? "px-1 py-0.5 text-[9px]" : "px-1.5 py-0.5 text-[10px]"
         )}
         title="Due within 24 hours"
@@ -74,7 +74,7 @@ export function StatusBadge({ name, color, size = "md" }: { name: string; color:
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border font-medium",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border font-medium",
         size === "sm" ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-xs"
       )}
       style={{ borderColor: `${color}55`, backgroundColor: `${color}18`, color }}
@@ -102,7 +102,7 @@ export function PriorityBadge({ name, color, compact }: { name: string; color: s
 export function LabelChip({ name, color }: { name: string; color: string }) {
   return (
     <span
-      className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+      className="whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium"
       style={{ backgroundColor: `${color}1c`, color }}
     >
       {name}
@@ -117,5 +117,5 @@ export function DueBadge({ text, tone }: { text: string; tone: "overdue" | "toda
     : tone === "today" ? "bg-warning/10 text-warning"
     : tone === "soon" ? "bg-primary/10 text-primary"
     : "text-muted-foreground";
-  return <span className={cn("text-xs", tone !== "normal" && cn("rounded-md px-1.5 py-0.5 font-medium", cls))}>{tone === "overdue" || tone === "today" || tone === "soon" ? text : text.replace(/^Due /, "")}</span>;
+  return <span className={cn("whitespace-nowrap text-xs", tone !== "normal" && cn("rounded-md px-1.5 py-0.5 font-medium", cls))}>{tone === "overdue" || tone === "today" || tone === "soon" ? text : text.replace(/^Due /, "")}</span>;
 }

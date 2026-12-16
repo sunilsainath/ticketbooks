@@ -1,5 +1,24 @@
+// Utility families where a later class must replace an earlier one, so a component's default (e.g. w-full) can be
+// overridden by the caller's className. Without this the CSS order decides, and w-full beat every w-40.
+// ponytail: covers the families this app overrides; reach for tailwind-merge if colors/borders need it too
+const FAMILIES: [string, RegExp][] = [
+  ["w", /^w-/], ["h", /^h-/], ["min-w", /^min-w-/], ["max-w", /^max-w-/], ["min-h", /^min-h-/], ["max-h", /^max-h-/],
+  ["p", /^p-/], ["px", /^px-/], ["py", /^py-/], ["pl", /^pl-/], ["pr", /^pr-/], ["pt", /^pt-/], ["pb", /^pb-/],
+  ["gap", /^gap-(?![xy]-)/], ["rounded", /^rounded(-(none|sm|md|lg|xl|2xl|3xl|full))?$/], ["text-size", /^text-(xs|sm|base|lg|xl|[2-9]xl|\[\d)/],
+];
+function family(token: string): string | null {
+  const i = token.lastIndexOf(":");
+  const utility = token.slice(i + 1).replace(/^!/, "");
+  const hit = FAMILIES.find(([, re]) => re.test(utility));
+  return hit ? token.slice(0, i + 1) + hit[0] : null;
+}
+
+/** Joins class names; within one family (width, height, padding, radius, gap, text size) the last class wins. */
 export function cn(...parts: (string | false | null | undefined)[]): string {
-  return parts.filter(Boolean).join(" ");
+  const tokens = parts.filter(Boolean).join(" ").split(/\s+/).filter(Boolean);
+  const last = new Map<string, number>();
+  tokens.forEach((t, i) => { const f = family(t); if (f) last.set(f, i); });
+  return tokens.filter((t, i) => { const f = family(t); return !f || last.get(f) === i; }).join(" ");
 }
 
 export function initials(first?: string | null, last?: string | null): string {

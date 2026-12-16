@@ -103,11 +103,11 @@ export default function AvailableWorkPage() {
                   <span className="mt-2 flex flex-wrap gap-1">{r.labels.slice(0, 3).map((l) => <LabelChip key={l.id} name={l.name} color={l.color} />)}</span>
                 )}
                 <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3">
-                  <span className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
+                  <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                     <StatusBadge name={r.status.name} color={r.status.color} size="sm" />
                     <SlaBadge sla={r.sla} size="sm" />
                     <DueBadge {...dl} />
-                    {r.storyPoints != null && <span className="rounded-full bg-muted px-1.5 font-bold">{r.storyPoints} pts</span>}
+                    {r.storyPoints != null && <span className="whitespace-nowrap rounded-full bg-muted px-1.5 font-bold">{r.storyPoints} pts</span>}
                   </span>
                   {claimedByMe ? (
                     <Button size="sm" variant="success" disabled>Claimed by you</Button>

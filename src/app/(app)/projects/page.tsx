@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { FolderKanban, Plus } from "lucide-react";
+import { FolderKanban, Plus, Users } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
-import { Skeleton, EmptyState, Input, Label } from "@/components/ui/field";
+import { Skeleton, EmptyState, Input, Label, SearchField, FilterSelect, FilterToggle } from "@/components/ui/field";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -24,6 +24,9 @@ export default function ProjectsPage() {
   const [form, setForm] = useState({ name: "", key: "", description: "" });
   const [formError, setFormError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState("name");
+  const [hideEmpty, setHideEmpty] = useState(false);
 
   useEffect(() => {
     api<{ projects: Project[] }>("/api/projects").then((d) => setProjects(d.projects)).catch((e) => setError(e instanceof ApiError ? e.message : "Failed"));
@@ -60,15 +63,30 @@ export default function ProjectsPage() {
   const colorFor = (key: string) => {
     let h = 0;
     for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    return ["#27272a", "#3f3f46", "#52525b", "#71717a", "#18181b", "#a1a1aa"][h % 6];
+    return ["#2563eb", "#7c3aed", "#0891b2", "#059669", "#d97706", "#db2777", "#4f46e5", "#0f766e"][h % 8];
   };
+  const needle = q.trim().toLowerCase();
+  const shown = projects
+    .filter((p) => !hideEmpty || p.totalTickets > 0)
+    .filter((p) => !needle || [p.key, p.name, p.team?.name ?? "", p.description ?? ""].some((t) => t.toLowerCase().includes(needle)))
+    .sort((a, b) => sort === "open" ? b.openTickets - a.openTickets || a.name.localeCompare(b.name)
+      : sort === "total" ? b.totalTickets - a.totalTickets || a.name.localeCompare(b.name)
+      : a.name.localeCompare(b.name));
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-lg font-bold tracking-tight">Projects</h1>
+        <span className="mr-2 text-xs text-muted-foreground">{shown.length === projects.length ? projects.length : `${shown.length} of ${projects.length}`}</span>
+        <SearchField value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search projects" aria-label="Search projects" />
+        <FilterSelect value={sort} active={false} onChange={(e) => setSort(e.target.value)} aria-label="Sort projects">
+          <option value="name">Sort: Name</option>
+          <option value="open">Sort: Most open</option>
+          <option value="total">Sort: Most tickets</option>
+        </FilterSelect>
+        <FilterToggle on={hideEmpty} onChange={setHideEmpty}>Hide empty</FilterToggle>
         {canCreate && (
-          <Button size="sm" onClick={() => setShowCreate(true)}><Plus className="h-4 w-4" /> New Project</Button>
+          <Button size="sm" className="ml-auto" onClick={() => setShowCreate(true)}><Plus className="h-4 w-4" /> New project</Button>
         )}
       </div>
 
@@ -101,32 +119,36 @@ export default function ProjectsPage() {
           description={canCreate ? "Create your first project to get started." : "Ask an admin to create your first project."}
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {projects.map((p) => (
-            <Link key={p.id} href={"/projects/" + p.key} className="group rounded-xl border bg-card p-5 shadow-sm transition hover:border-ring hover:shadow-md">
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-lg text-sm font-bold text-white" style={{ backgroundColor: colorFor(p.key) }}>
-                  {p.key}
-                </span>
-                <div className="min-w-0">
-                  <h2 className="truncate text-sm font-semibold group-hover:text-primary">{p.name}</h2>
-                  <p className="text-xs text-muted-foreground">{p.team?.name ?? "No team"}</p>
+        shown.length === 0 ? <EmptyState icon={<FolderKanban />} title="No projects match" description="Try another search or turn off Hide empty." /> : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {shown.map((p) => {
+            const done = p.totalTickets - p.openTickets;
+            const pct = p.totalTickets ? Math.round((done / p.totalTickets) * 100) : 0;
+            return (
+              <Link key={p.id} href={"/projects/" + p.key} data-testid={`project-card-${p.key}`}
+                className="group flex flex-col rounded-xl border bg-card p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-ring/50 hover:shadow-md">
+                <div className="flex items-center gap-2">
+                  <span className="max-w-[60%] truncate rounded-md px-2 py-1 font-mono text-[11px] font-bold tracking-wide text-white" style={{ backgroundColor: colorFor(p.key) }} title={p.key}>{p.key}</span>
+                  <span className="ml-auto"><Avatar user={p.lead} size="sm" /></span>
                 </div>
-                <Avatar user={p.lead} size="md" />
-              </div>
-              {p.description && <p className="mt-3 line-clamp-2 text-xs text-muted-foreground">{p.description}</p>}
-              <div className="mt-4 flex items-center gap-4 border-t pt-3 text-xs">
-                <span><b>{p.openTickets}</b> <span className="text-muted-foreground">open</span></span>
-                <span><b>{p.totalTickets}</b> <span className="text-muted-foreground">total</span></span>
-                {p.totalTickets > 0 && (
-                  <span className="ml-auto text-muted-foreground">
-                    {Math.round(((p.totalTickets - p.openTickets) / p.totalTickets) * 100)}% done
-                  </span>
-                )}
-              </div>
-            </Link>
-          ))}
+                <h2 className="mt-3 truncate text-sm font-semibold group-hover:text-primary" title={p.name}>{p.name}</h2>
+                <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><Users className="h-3 w-3" /> {p.team?.name ?? "No team"}</p>
+                <p className="mt-2 line-clamp-2 min-h-[2rem] text-xs text-muted-foreground">{p.description || "No description."}</p>
+                <div className="mt-auto pt-3">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${pct}% done`}>
+                    <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, backgroundColor: colorFor(p.key) }} />
+                  </div>
+                  <div className="mt-2 flex items-center gap-3 text-xs">
+                    <span><b>{p.openTickets}</b> <span className="text-muted-foreground">open</span></span>
+                    <span><b>{p.totalTickets}</b> <span className="text-muted-foreground">total</span></span>
+                    <span className="ml-auto font-medium text-muted-foreground">{p.totalTickets ? `${pct}% done` : "No tickets"}</span>
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
         </div>
+        )
       )}
     </div>
   );

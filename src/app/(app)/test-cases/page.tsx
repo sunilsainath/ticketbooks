@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ListChecks, Plus } from "lucide-react";
 import { api } from "@/lib/client";
 import { Button } from "@/components/ui/button";
-import { EmptyState, Input, Select, Skeleton } from "@/components/ui/field";
+import { EmptyState, Input, Select, Skeleton, FilterSelect, SearchField } from "@/components/ui/field";
 import { PriorityBadge } from "@/components/tickets/badges";
 import { AutomationBadge, CaseFormDialog, CaseStatusBadge, OutcomeBadge, Pager, errorText, useTestMeta, type TestPermissions } from "@/components/test-cases/shared";
 import { timeAgo } from "@/lib/utils";
@@ -57,33 +57,33 @@ export default function TestCasesPage() {
         {data?.permissions.canManage && <Button size="sm" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New test case</Button>}
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-        <Input aria-label="Search test cases" placeholder="Search title or key" value={filters.q} onChange={(e) => set("q", e.target.value)} />
-        <Select aria-label="Project" value={filters.projectId} onChange={(e) => set("projectId", e.target.value)}>
-          <option value="">All projects</option>
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchField aria-label="Search test cases" placeholder="Search title or key" value={filters.q} onChange={(e) => set("q", e.target.value)} />
+        <FilterSelect aria-label="Project" value={filters.projectId} onChange={(e) => set("projectId", e.target.value)}>
+          <option value="">Project</option>
           {meta?.projects.map((p) => <option key={p.id} value={p.id}>{p.key} - {p.name}</option>)}
-        </Select>
-        <Select aria-label="Status" value={filters.status} onChange={(e) => set("status", e.target.value)}>
-          <option value="">Any status</option>
+        </FilterSelect>
+        <FilterSelect aria-label="Status" value={filters.status} onChange={(e) => set("status", e.target.value)}>
+          <option value="">Status</option>
           <option value="DRAFT">Draft</option>
           <option value="READY">Ready</option>
           <option value="DEPRECATED">Deprecated</option>
-        </Select>
-        <Select aria-label="Automation" value={filters.automation} onChange={(e) => set("automation", e.target.value)}>
-          <option value="">Any automation</option>
+        </FilterSelect>
+        <FilterSelect aria-label="Automation" value={filters.automation} onChange={(e) => set("automation", e.target.value)}>
+          <option value="">Automation</option>
           <option value="NOT_AUTOMATED">Not automated</option>
           <option value="AUTOMATED">Automated</option>
           <option value="STALE">Test out of date</option>
           <option value="WONT_AUTOMATE">Manual only</option>
-        </Select>
-        <Select aria-label="Latest result" value={filters.lastResult} onChange={(e) => set("lastResult", e.target.value)}>
-          <option value="">Any result</option>
+        </FilterSelect>
+        <FilterSelect aria-label="Latest result" value={filters.lastResult} onChange={(e) => set("lastResult", e.target.value)}>
+          <option value="">Latest result</option>
           <option value="PASS">Passed</option>
           <option value="FAIL">Failed</option>
           <option value="BLOCKED">Blocked</option>
           <option value="SKIPPED">Skipped</option>
           <option value="NOT_RUN">Not run</option>
-        </Select>
+        </FilterSelect>
       </div>
 
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : !data ? <Skeleton className="h-64" /> : data.testCases.length === 0 ? (

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DndContext, PointerSensor, useSensor, useSensors, useDroppable, useDraggable, type DragEndEvent } from "@dnd-kit/core";
 import { api, ApiError } from "@/lib/client";
-import { Select, Skeleton, EmptyState } from "@/components/ui/field";
+import { Select, Skeleton, EmptyState, FilterSelect } from "@/components/ui/field";
 import { Avatar } from "@/components/ui/avatar";
 import { PriorityBadge, DueBadge, TypeIcon, StatusBadge } from "@/components/tickets/badges";
 import { useToast } from "@/components/providers";
@@ -68,8 +68,10 @@ function BacklogInner() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const activeSprintId = meta?.sprints.find((s) => s.state === "ACTIVE")?.id ?? null;
-  const activeSprintName = meta?.sprints.find((s) => s.id === activeSprintId)?.name ?? "Active Sprint";
+  // the selected project's active sprint, never another project's
+  const projectKey = projects.find((p) => p.id === projectId)?.key;
+  const activeSprintId = meta?.sprints.find((s) => s.state === "ACTIVE" && s.project?.key === projectKey)?.id ?? null;
+  const activeSprintName = meta?.sprints.find((s) => s.id === activeSprintId)?.name ?? "No active sprint";
 
   const inSprint = useMemo(
     () => (rows ?? []).filter((r) => r.sprint?.id && (!activeSprintId || r.sprint.id === activeSprintId)),
@@ -133,15 +135,15 @@ function BacklogInner() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-bold tracking-tight">Backlog</h1>
-        <Select value={projectId} onChange={(e) => { setProjectId(e.target.value); router.replace("/backlog?projectId=" + e.target.value); }} className="w-56" aria-label="Select project">
+        <Select value={projectId} onChange={(e) => { setProjectId(e.target.value); router.replace("/backlog?projectId=" + e.target.value); }} className="h-8 w-auto max-w-[16rem] rounded-full text-xs font-semibold" aria-label="Select project">
           {projects.length === 0 && <option value="">No projects</option>}
           {projects.map((p) => <option key={p.id} value={p.id}>{p.key}</option>)}
         </Select>
-        <Select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="w-40" aria-label="Type filter">
-          <option value="">All types</option>
+        <FilterSelect value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Type filter">
+          <option value="">Type</option>
           {meta?.types.filter((t) => !["Sub-task"].includes(t.name)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </Select>
-        <span className="text-xs text-muted-foreground">Drag items between sprint and backlog</span>
+        </FilterSelect>
+        <span className="ml-auto text-xs text-muted-foreground">Drag items between sprint and backlog</span>
       </div>
 
       {!meta || !rows ? (

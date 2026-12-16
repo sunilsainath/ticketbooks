@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
-import { Input, Select, Skeleton, EmptyState, Label } from "@/components/ui/field";
+import { Input, Select, Skeleton, EmptyState, Label, FilterSelect, SearchField } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { Dialog } from "@/components/ui/dialog";
@@ -56,13 +56,12 @@ export default function UsersPage() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-bold tracking-tight">Users</h1>
         <div className="ml-auto flex items-center gap-2">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void load()} placeholder="Search name or email..." className="w-56" aria-label="Search users" />
-          <Select value={teamFilter} onChange={(e) => { setTeamFilter(e.target.value); }} className="w-40">
-            <option value="">All teams</option>
+          <SearchField value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void load()} placeholder="Search name or email" aria-label="Search users" />
+          <FilterSelect value={teamFilter} onChange={(e) => { setTeamFilter(e.target.value); }} aria-label="Team filter">
+            <option value="">Team</option>
             {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </Select>
-          <Button variant="secondary" onClick={() => void load()}><Search className="h-3.5 w-3.5" /></Button>
-          {canManage && <Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" /> Create user</Button>}
+          </FilterSelect>
+          {canManage && <Button size="sm" onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" /> Create user</Button>}
         </div>
       </div>
 

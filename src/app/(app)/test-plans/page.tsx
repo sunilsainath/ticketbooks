@@ -7,7 +7,7 @@ import { ClipboardCheck, Plus } from "lucide-react";
 import { api } from "@/lib/client";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { EmptyState, Input, Label, Select, Skeleton, Textarea } from "@/components/ui/field";
+import { EmptyState, Input, Label, Select, Skeleton, Textarea, FilterSelect } from "@/components/ui/field";
 import { OutcomeBar, Pager, errorText, useTestMeta, type TestPermissions } from "@/components/test-cases/shared";
 import { fmtDate } from "@/lib/utils";
 import type { OutcomeCounts } from "@/lib/testcases/rules";
@@ -76,16 +76,16 @@ export default function TestPlansPage() {
         {data?.permissions.canManage && <Button size="sm" onClick={openCreate}><Plus className="h-4 w-4" /> New test plan</Button>}
       </div>
 
-      <div className="grid gap-2 sm:max-w-md sm:grid-cols-2">
-        <Select aria-label="Project" value={projectId} onChange={(e) => { setProjectId(e.target.value); setPage(1); }}>
-          <option value="">All projects</option>
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterSelect aria-label="Project" value={projectId} onChange={(e) => { setProjectId(e.target.value); setPage(1); }}>
+          <option value="">Project</option>
           {meta?.projects.map((p) => <option key={p.id} value={p.id}>{p.key} - {p.name}</option>)}
-        </Select>
-        <Select aria-label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
-          <option value="ACTIVE">Active</option>
-          <option value="COMPLETED">Completed</option>
-          <option value="">All</option>
-        </Select>
+        </FilterSelect>
+        <FilterSelect aria-label="Status" value={status} active={status !== "ACTIVE"} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
+          <option value="ACTIVE">Active plans</option>
+          <option value="COMPLETED">Completed plans</option>
+          <option value="">All plans</option>
+        </FilterSelect>
       </div>
 
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : !data ? <Skeleton className="h-64" /> : data.testPlans.length === 0 ? (

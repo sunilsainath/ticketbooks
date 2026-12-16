@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Filter, ChevronLeft, ChevronRight, Trash2, UserPlus, Flag } from "lucide-react";
+import { Filter, ChevronLeft, ChevronRight, Trash2, UserPlus, Flag, AlarmClock, X } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
-import { Input, Select, Skeleton, EmptyState } from "@/components/ui/field";
+import { Input, Select, Skeleton, EmptyState, FilterSelect, FilterToggle, ClearFilters, SearchField } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge, PriorityBadge, TypeIcon, DueBadge, LabelChip, SlaBadge } from "@/components/tickets/badges";
@@ -114,6 +114,8 @@ function TicketsInner() {
   const canManage = Boolean(me && (me.permissions.includes("*") || me.permissions.includes("ticket.assign")));
   const canDelete = Boolean(me && (me.permissions.includes("*") || me.permissions.includes("ticket.delete.team")));
 
+  const activeFilters = [params.get("q"), projectId, componentId, statusIds, priorityIds, assigneeId, overdue, sla].filter(Boolean).length;
+
   const allSelected = rows !== null && rows.length > 0 && rows.every((r) => selected.has(r.id));
 
   const runBulk = async (action: string, value: string | null) => {
@@ -137,60 +139,49 @@ function TicketsInner() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex items-baseline gap-2">
         <h1 className="text-lg font-bold tracking-tight">Tickets</h1>
-        <span className="text-xs text-muted-foreground">{total} results</span>
-        <div className="ml-auto flex items-center gap-2">
-          <Input
-            value={q}
-            onChange={(e) => { setQ(e.target.value); }}
-            onKeyDown={(e) => e.key === "Enter" && setParam("q", q)}
-            placeholder="Search title / key..."
-            className="w-56"
-            aria-label="Search tickets"
-          />
-          <Button variant="secondary" onClick={() => setParam("q", q)}><Filter className="h-3.5 w-3.5" /> Search</Button>
-        </div>
+        <span className="text-xs text-muted-foreground">{total} result{total === 1 ? "" : "s"}</span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2.5">
-        <Select value={projectId} onChange={(e) => setParam("projectId", e.target.value)} className="w-40" aria-label="Project filter">
-          <option value="">All projects</option>
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchField value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && setParam("q", q)} placeholder="Search title or key" aria-label="Search tickets" />
+        <FilterSelect value={projectId} onChange={(e) => setParam("projectId", e.target.value)} aria-label="Project filter">
+          <option value="">Project</option>
           {meta?.projects.map((p) => <option key={p.id} value={p.id}>{p.key}</option>)}
-        </Select>
-        <Select value={statusIds} onChange={(e) => setParam("statusIds", e.target.value)} className="w-36" aria-label="Status filter">
-          <option value="">All statuses</option>
+        </FilterSelect>
+        <FilterSelect value={statusIds} onChange={(e) => setParam("statusIds", e.target.value)} aria-label="Status filter">
+          <option value="">Status</option>
           {meta?.statuses.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </Select>
-        <Select value={priorityIds} onChange={(e) => setParam("priorityIds", e.target.value)} className="w-36" aria-label="Priority filter">
-          <option value="">All priorities</option>
+        </FilterSelect>
+        <FilterSelect value={priorityIds} onChange={(e) => setParam("priorityIds", e.target.value)} aria-label="Priority filter">
+          <option value="">Priority</option>
           {meta?.priorities.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </Select>
-        <Select value={assigneeId} onChange={(e) => setParam("assigneeId", e.target.value)} className="w-44" aria-label="Assignee filter">
-          <option value="">Anyone</option>
-          <option value="me">Assigned to me</option>
+        </FilterSelect>
+        <FilterSelect value={assigneeId} onChange={(e) => setParam("assigneeId", e.target.value)} aria-label="Assignee filter">
+          <option value="">Assignee</option>
+          <option value="me">Me</option>
           <option value="unassigned">Unassigned</option>
           {meta?.users.map((u) => <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>)}
-        </Select>
-        <label className="flex cursor-pointer select-none items-center gap-1.5 rounded-lg border border-input px-2.5 py-1.5 text-xs font-medium hover:bg-muted">
-          <input type="checkbox" checked={overdue} onChange={() => setParam("overdue", overdue ? "" : "true")} className="accent-primary" />
-          Overdue only
-        </label>
-        <Select value={sla} onChange={(e) => setParam("sla", e.target.value)} className="w-40" aria-label="SLA filter">
-          <option value="">Any SLA</option>
+        </FilterSelect>
+        <FilterSelect value={sla} onChange={(e) => setParam("sla", e.target.value)} aria-label="SLA filter">
+          <option value="">SLA</option>
           <option value="breached">SLA breached</option>
           <option value="at_risk">At risk (&lt;24h)</option>
           <option value="on_track">On track</option>
           <option value="met">Met (done)</option>
-        </Select>
-        <Select value={sort} onChange={(e) => setParam("sort", e.target.value)} className="ml-auto w-44" aria-label="Sort">
-          <option value="">Newest first</option>
-          <option value="updated_desc">Recently updated</option>
-          <option value="due_asc">Due date</option>
-          <option value="priority_desc">Priority high-low</option>
-          <option value="priority_asc">Priority low-high</option>
-          <option value="key_asc">Ticket key</option>
-        </Select>
+        </FilterSelect>
+        <FilterToggle on={overdue} onChange={(on) => setParam("overdue", on ? "true" : "")}><AlarmClock className="h-3.5 w-3.5" /> Overdue</FilterToggle>
+        {componentId && <FilterToggle on onChange={() => setParam("componentId", "")}>Component <X className="h-3 w-3" /></FilterToggle>}
+        <ClearFilters count={activeFilters} onClear={() => { setQ(""); router.replace(sort ? `/tickets?sort=${sort}` : "/tickets"); }} />
+        <FilterSelect value={sort} active={false} onChange={(e) => setParam("sort", e.target.value)} className="ml-auto max-w-[12rem]" aria-label="Sort">
+          <option value="">Sort: Newest</option>
+          <option value="updated_desc">Sort: Recently updated</option>
+          <option value="due_asc">Sort: Due date</option>
+          <option value="priority_desc">Sort: Priority high-low</option>
+          <option value="priority_asc">Sort: Priority low-high</option>
+          <option value="key_asc">Sort: Ticket key</option>
+        </FilterSelect>
       </div>
 
       {/* Bulk action bar */}

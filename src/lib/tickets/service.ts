@@ -106,6 +106,7 @@ export async function createTicket(actor: SessionUser, input: CreateTicketInput)
 
   if (input.labelIds?.length) await assertLabelsForProject(project.id, input.labelIds);
   if (input.componentId) await assertComponentForProject(project.id, input.componentId);
+  if (input.sprintId && !(await db.sprint.count({ where: { id: input.sprintId, projectId: project.id } }))) throw badRequest("Sprint not found in this project");
 
   const defaultStatus = await db.status.findFirst({ where: { isDefault: true } });
 
@@ -329,7 +330,7 @@ export async function updateTicket(actor: SessionUser, key: string, patch: Updat
   }
   if (data.sprintId) {
     const s = await db.sprint.findUnique({ where: { id: String(data.sprintId) } });
-    if (!s) throw badRequest("Invalid sprint");
+    if (!s || s.projectId !== before.projectId) throw badRequest("Sprint not found in this project");
   }
   if (data.componentId) await assertComponentForProject(before.projectId, String(data.componentId));
   if (data.foundInReleaseId) {
