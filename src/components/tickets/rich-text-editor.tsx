@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bold, Italic, Heading1, Heading2, List, ListOrdered, Link2, Code, Quote, Table as TableIcon, Undo2, Redo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { renderRichText } from "@/lib/rich-text";
 
 /**
  * Lightweight contentEditable editor with a formatting toolbar.
@@ -24,6 +25,7 @@ export function RichTextEditor({
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [preview, setPreview] = useState(false);
 
   useEffect(() => {
     if (ref.current && value !== ref.current.innerHTML && document.activeElement !== ref.current) {
@@ -75,7 +77,19 @@ export function RichTextEditor({
         <span className="mx-0.5 h-4 w-px bg-border" />
         <button type="button" className={btn} onClick={() => exec("undo")} aria-label="Undo"><Undo2 className="h-3.5 w-3.5" /></button>
         <button type="button" className={btn} onClick={() => exec("redo")} aria-label="Redo"><Redo2 className="h-3.5 w-3.5" /></button>
+        <button
+          type="button"
+          onClick={() => { emit(); setPreview((p) => !p); }}
+          aria-pressed={preview}
+          className={cn("ml-auto rounded-md px-2 py-1 text-[11px] font-medium hover:bg-muted", preview ? "bg-muted text-foreground" : "text-muted-foreground")}
+        >
+          {preview ? "Edit" : "Preview"}
+        </button>
       </div>
+      {preview && (
+        <div className="rte-content w-full overflow-y-auto px-3.5 py-3 text-sm leading-relaxed" style={{ minHeight }}
+          dangerouslySetInnerHTML={{ __html: renderRichText(value) || '<p class="text-muted-foreground">Nothing to preview</p>' }} />
+      )}
       <div
         ref={ref}
         contentEditable
@@ -85,7 +99,7 @@ export function RichTextEditor({
         data-placeholder={placeholder}
         onInput={emit}
         onBlur={emit}
-        className="rte-content w-full overflow-y-auto px-3.5 py-3 text-sm leading-relaxed"
+        className={cn("rte-content w-full overflow-y-auto px-3.5 py-3 text-sm leading-relaxed", preview && "hidden")}
         style={{ minHeight }}
         onPaste={(e) => {
           // Paste as plain-ish HTML to avoid junk markup

@@ -4,6 +4,7 @@ import { Mail, MailOpen } from "lucide-react";
 import { useState } from "react";
 import { cn, fmtDateTime } from "@/lib/utils";
 import type { EmailRow } from "./page";
+import { sanitizeHtml } from "@/lib/rich-text";
 
 export default function EmailThread({ emails }: { emails: EmailRow[] }) {
   const [openId, setOpenId] = useState<string | null>(null);
@@ -33,7 +34,7 @@ export default function EmailThread({ emails }: { emails: EmailRow[] }) {
             </button>
             {open && (
               <div className={cn("mx-3 mb-3 rounded-lg border bg-muted/30 p-3 text-xs leading-relaxed")}>
-                <div className="rte-content" dangerouslySetInnerHTML={{ __html: e.body ?? "(no content)" }} />
+                <div className="rte-content" dangerouslySetInnerHTML={{ __html: e.body ? sanitizeHtml(e.body) : "(no content)" }} />
               </div>
             )}
           </li>

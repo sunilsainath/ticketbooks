@@ -13,6 +13,8 @@ import { Dropdown, DropdownItem } from "@/components/ui/dropdown";
 import { Select, Skeleton, Label as FieldLabel, Input } from "@/components/ui/field";
 import { StatusBadge, PriorityBadge, TypeIcon, DueBadge, LabelChip, SlaBadge, type SlaInfo } from "@/components/tickets/badges";
 import { RichTextEditor } from "@/components/tickets/rich-text-editor";
+import { renderRichText } from "@/lib/rich-text";
+import { TagPicker } from "@/components/tickets/tag-picker";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/providers";
 import { cn, fmtDate, fmtDateTime, dueLabel, timeAgo } from "@/lib/utils";
@@ -268,7 +270,9 @@ export default function TicketPage() {
                 </div>
               </div>
             ) : (
-              <div className="rte-content px-4 pb-4 pt-1 text-sm" dangerouslySetInnerHTML={{ __html: t.description || '<p class="text-muted-foreground">No description provided.</p>' }} />
+              t.description.trim()
+                ? <div className="rte-content px-4 pb-4 pt-1 text-sm" dangerouslySetInnerHTML={{ __html: renderRichText(t.description) }} />
+                : <p className="px-4 pb-4 pt-1 text-sm text-muted-foreground">No description provided.</p>
             )}
           </section>
 
@@ -368,6 +372,14 @@ export default function TicketPage() {
                 </Select>
               </MetaRow>
             )}
+          </MetaBlock>
+
+          <MetaBlock title="Tags">
+            <TagPicker
+              projectKey={t.project.key} value={t.labels} canEdit={p.canEdit}
+              onChange={(labelIds) => patch({ labelIds }, "Tags updated")}
+              onError={(m) => toast({ title: m, variant: "error" })}
+            />
           </MetaBlock>
 
           <MetaBlock title="Details">

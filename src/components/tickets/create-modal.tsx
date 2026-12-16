@@ -15,7 +15,7 @@ type Meta = {
   types: { id: string; name: string; icon: string; isSubtask: boolean }[];
   projects: { id: string; key: string; name: string }[];
   users: { id: string; firstName: string; lastName: string; email: string }[];
-  labels: { id: string; name: string; color: string }[];
+  labels: { id: string; name: string; color: string; projectId: string | null }[];
   sprints: { id: string; name: string; project?: { key: string } }[];
 };
 
@@ -58,6 +58,8 @@ export default function CreateTicketModal({ onClose, initialProjectKey }: { onCl
 
   const projectUsers = useMemo(() => meta?.users ?? [], [meta]);
   const set = (k: keyof typeof form, v: unknown) => setForm((f) => ({ ...f, [k]: v }));
+  // Only the chosen project's tags and global ones can go on the ticket
+  const projectLabels = (meta?.labels ?? []).filter((l) => !l.projectId || l.projectId === form.projectId);
 
   const submit = async () => {
     if (!form.projectId) return setError("Select a project");
@@ -69,6 +71,7 @@ export default function CreateTicketModal({ onClose, initialProjectKey }: { onCl
         method: "POST",
         json: {
           ...form,
+          labelIds: form.labelIds.filter((id) => projectLabels.some((l) => l.id === id)),
           assigneeId: form.assigneeId || null,
           sprintId: form.sprintId || null,
           storyPoints: form.storyPoints ? Number(form.storyPoints) : null,
@@ -161,7 +164,8 @@ export default function CreateTicketModal({ onClose, initialProjectKey }: { onCl
           <div>
             <Label htmlFor="ct-labels">Labels</Label>
             <div className="flex max-h-[72px] flex-wrap gap-1.5 overflow-y-auto rounded-lg border border-input bg-card p-2">
-              {meta.labels.map((l) => (
+              {projectLabels.length === 0 && <span className="text-[11px] text-muted-foreground">No tags in this project yet</span>}
+              {projectLabels.map((l) => (
                 <button
                   type="button"
                   key={l.id}

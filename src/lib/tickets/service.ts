@@ -9,6 +9,7 @@ import { conflict, forbidden, notFound, badRequest } from "@/lib/errors";
 import { can, ticketScopeFor } from "@/lib/rbac";
 import type { SessionUser } from "@/lib/auth/session";
 import { excerpt, fmtDate, stripHtml } from "@/lib/utils";
+import { assertLabelsForProject, labelChangeMessage } from "@/lib/tickets/labels";
 
 type Tx = Prisma.TransactionClient;
 
@@ -102,6 +103,8 @@ export async function createTicket(actor: SessionUser, input: CreateTicketInput)
     if (!parent) throw forbidden("You can only create sub-tasks under your own tickets");
   }
 
+  if (input.labelIds?.length) await assertLabelsForProject(project.id, input.labelIds);
+
   const defaultStatus = await db.status.findFirst({ where: { isDefault: true } });
 
   const created = await (async () => {
@@ -163,11 +166,14 @@ export async function createTicket(actor: SessionUser, input: CreateTicketInput)
           }).catch(() => {});
         }
         if (input.labelIds?.length) {
-          await db.ticketLabel.createMany({ data: input.labelIds.map((labelId) => ({ ticketId: ticket.id, labelId })) }).catch(() => {});
+          await db.ticketLabel.createMany({ data: [...new Set(input.labelIds)].map((labelId) => ({ ticketId: ticket.id, labelId })) }).catch(() => {});
         }
         const watchers = new Set([actor.id, ...(input.watcherIds ?? [])]);
         await db.ticketWatcher.createMany({ data: [...watchers].map((userId) => ({ ticketId: ticket.id, userId })) }).catch(() => {});
         await recordHistory(db, { ticketId: ticket.id, userId: actor.id, field: "created", newValue: "created", message: `Created ticket ${ticket.key}` }).catch(() => {});
+        if (ticket.parentId) {
+          await recordHistory(db, { ticketId: ticket.parentId, userId: actor.id, field: "subtask", newValue: ticket.key, message: ticket.title }).catch(() => {});
+        }
         return ticket;
       } catch (e) {
         const isKeyCollision =
@@ -300,6 +306,7 @@ export async function updateTicket(actor: SessionUser, key: string, patch: Updat
   }
 
   // Validate FKs early to return 400 instead of 500 (P2003)
+  const nextLabels = Array.isArray(labelIds) ? await assertLabelsForProject(before.projectId, labelIds) : null;
   if (data.statusId) {
     const s = await db.status.findUnique({ where: { id: String(data.statusId) } });
     if (!s) throw badRequest("Invalid status");
@@ -365,11 +372,18 @@ export async function updateTicket(actor: SessionUser, key: string, patch: Updat
       oldValue: oldName, newValue: newName,
     });
   }
-  if (Array.isArray(labelIds)) {
-    await db.ticketLabel.deleteMany({ where: { ticketId: before.id } });
-    if (labelIds.length) await db.ticketLabel.createMany({ data: labelIds.map((id) => ({ ticketId: before.id, labelId: id })) });
-    const names = await db.label.findMany({ where: { id: { in: labelIds } } });
-    await recordHistory(db, { ticketId: before.id, userId: actor.id, field: "labels", oldValue: "", newValue: names.map((n) => n.name).join(", ") });
+  if (nextLabels) {
+    const next = nextLabels;
+    const current = await db.ticketLabel.findMany({ where: { ticketId: before.id }, include: { label: true } });
+    const message = labelChangeMessage(current.map((l) => l.label.name), next.map((l) => l.name));
+    if (message) {
+      await db.ticketLabel.deleteMany({ where: { ticketId: before.id } });
+      if (next.length) await db.ticketLabel.createMany({ data: next.map((l) => ({ ticketId: before.id, labelId: l.id })) });
+      await recordHistory(db, {
+        ticketId: before.id, userId: actor.id, field: "labels",
+        oldValue: current.map((l) => l.label.name).join(", "), newValue: next.map((l) => l.name).join(", "), message,
+      });
+    }
   }
 
   await afterUpdate(actor, before, updated, changes.map((c) => c.spec.label));

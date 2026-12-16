@@ -7,6 +7,7 @@ import { Skeleton, EmptyState } from "@/components/ui/field";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge, PriorityBadge, TypeIcon, DueBadge } from "@/components/tickets/badges";
 import { dueLabel, timeAgo } from "@/lib/utils";
+import { ProjectTags } from "@/components/tickets/project-tags";
 
 type Detail = {
   project: {
@@ -129,16 +130,7 @@ export default function ProjectOverviewPage({ params }: { params: Promise<{ key:
             </section>
           )}
 
-          {p.labels.length > 0 && (
-            <section className="rounded-xl border bg-card p-4 shadow-sm">
-              <h2 className="mb-3 text-sm font-semibold">Labels</h2>
-              <div className="flex flex-wrap gap-1.5">
-                {p.labels.map((l) => (
-                  <span key={l.id} className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ backgroundColor: l.color + "1c", color: l.color }}>{l.name}</span>
-                ))}
-              </div>
-            </section>
-          )}
+          <ProjectTags projectKey={p.key} />
         </div>
       </div>
     </div>

@@ -20,7 +20,7 @@ const FIELD_VERBS: Record<string, string> = {
   description: "updated description",
   type: "changed type",
   sprint: "changed sprint",
-  labels: "changed labels",
+  labels: "changed tags",
   comment: "",
   attachment: "added an attachment",
   deleted: "archived the ticket",
@@ -40,6 +40,14 @@ function describe(h: HistoryRow): React.ReactNode {
           {verb}{h.oldValue && <> from <b>{h.oldValue}</b></>} to <b>{h.newValue ?? "-"}</b>
         </>
       );
+    case "description":
+      return <>updated the description</>;
+    case "subtask":
+      return <>added sub-task <b>{h.newValue}</b>{h.message ? <> - {truncate(h.message)}</> : null}</>;
+    case "test case":
+      return h.newValue
+        ? <>linked test case <b>{h.newValue}</b></>
+        : <>unlinked test case <b>{h.oldValue}</b></>;
     case "comment":
       return h.newValue === null
         ? <>deleted a comment{h.oldValue ? ` ("${truncate(h.oldValue)}")` : ""}</>

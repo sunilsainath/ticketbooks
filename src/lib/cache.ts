@@ -28,3 +28,7 @@ export async function remember<T>(key: string, ttlMs: number, fn: () => Promise<
   setCache(key, value);
   return value;
 }
+
+export function forget(key: string): void {
+  store.delete(key);
+}

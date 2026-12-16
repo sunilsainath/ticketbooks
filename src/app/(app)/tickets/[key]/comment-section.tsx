@@ -7,6 +7,7 @@ import { api, ApiError } from "@/lib/client";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { RichTextEditor } from "@/components/tickets/rich-text-editor";
+import { renderRichText } from "@/lib/rich-text";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/providers";
 import { timeAgo } from "@/lib/utils";
@@ -165,7 +166,7 @@ function CommentBubble({
             </span>
           )}
         </div>
-        <div className="rte-content text-sm" dangerouslySetInnerHTML={{ __html: comment.body }} />
+        <div className="rte-content text-sm" dangerouslySetInnerHTML={{ __html: renderRichText(comment.body) }} />
       </div>
       <ConfirmDialog
         open={confirmDel}

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { audit } from "@/lib/history";
+import { audit, recordHistory } from "@/lib/history";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { can, ticketScopeFor } from "@/lib/rbac";
 import { canViewTicket } from "@/lib/tickets/service";
@@ -322,6 +322,7 @@ export async function createCase(actor: SessionUser, input: z.infer<typeof creat
     },
   });
   await audit({ userId: actor.id, action: "TEST_CASE_CREATED", entityType: "TestCase", entityId: created.id, metadata: { key: created.key } });
+  await ticketLinkHistory(actor, created, tickets.map((t) => t.key), []);
   return withStale(created);
 }
 
@@ -376,7 +377,22 @@ export async function updateCase(actor: SessionUser, key: string, patch: z.infer
   if (changes.length || linked.length || unlinked.length) {
     await audit({ userId: actor.id, action: "TEST_CASE_UPDATED", entityType: "TestCase", entityId: before.id, metadata: { key: before.key, version: updated.version, changes, linked, unlinked } });
   }
+  await ticketLinkHistory(actor, updated, linked, unlinked);
   return withStale(updated);
+}
+
+/** Linking a test case also shows on each ticket's own activity. */
+async function ticketLinkHistory(actor: SessionUser, c: { key: string; title: string }, linked: string[], unlinked: string[]) {
+  if (!linked.length && !unlinked.length) return;
+  const rows = await db.ticket.findMany({ where: { key: { in: [...linked, ...unlinked] } }, select: { id: true, key: true } });
+  for (const t of rows) {
+    const isLink = linked.includes(t.key);
+    await recordHistory(db, {
+      ticketId: t.id, userId: actor.id, field: "test case",
+      oldValue: isLink ? null : c.key, newValue: isLink ? c.key : null,
+      message: `${isLink ? "Linked" : "Unlinked"} test case ${c.key}: ${c.title}`,
+    });
+  }
 }
 
 export async function deleteCase(actor: SessionUser, key: string) {
