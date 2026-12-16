@@ -74,10 +74,10 @@ export function StatusBadge({ name, color, size = "md" }: { name: string; color:
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border font-medium",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border font-medium dark:![color:color-mix(in_srgb,var(--badge)_45%,white)] dark:![background-color:color-mix(in_srgb,var(--badge)_22%,transparent)]",
         size === "sm" ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-xs"
       )}
-      style={{ borderColor: `${color}55`, backgroundColor: `${color}18`, color }}
+      style={{ borderColor: `${color}55`, backgroundColor: `${color}18`, color, ["--badge" as string]: color }}
     >
       <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />
       {name}

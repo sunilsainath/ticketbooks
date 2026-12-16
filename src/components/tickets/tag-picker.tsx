@@ -9,8 +9,8 @@ import { LabelChip } from "@/components/tickets/badges";
 export type Tag = { id: string; name: string; color: string };
 
 /** A ticket's tags: remove with ×, add from the project's tags, or type a new one to create it. */
-export function TagPicker({ projectKey, value, canEdit, onChange, onError }: {
-  projectKey: string; value: Tag[]; canEdit: boolean;
+export function TagPicker({ projectKey, value, canEdit, onChange, onError, align = "right" }: {
+  projectKey: string; value: Tag[]; canEdit: boolean; align?: "left" | "right";
   onChange: (labelIds: string[]) => void | Promise<void>;
   onError: (message: string) => void;
 }) {
@@ -54,7 +54,7 @@ export function TagPicker({ projectKey, value, canEdit, onChange, onError }: {
       ))}
       {value.length === 0 && !canEdit && <span className="text-[11px] text-muted-foreground">No tags</span>}
       {canEdit && (
-        <Dropdown align="right" width="w-56" trigger={<span className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-muted">+ Add tag</span>}>
+        <Dropdown align={align} width="w-56" trigger={<span className="inline-flex items-center rounded-full border border-dashed border-input px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-ring/50 hover:text-foreground">+ Add tag</span>}>
           {(close) => (
             <div className="space-y-1 px-2 py-1">
               <input

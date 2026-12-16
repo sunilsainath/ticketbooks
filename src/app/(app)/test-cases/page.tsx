@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ListChecks, Plus } from "lucide-react";
 import { api } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Input, Select, Skeleton, FilterSelect, SearchField } from "@/components/ui/field";
 import { PriorityBadge } from "@/components/tickets/badges";
@@ -24,10 +25,11 @@ export default function TestCasesPage() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState({ projectId: "", status: "", automation: "", lastResult: "", q: "" });
+  const [filters, setFilters, ready] = useSavedState("test-cases", "filters", { projectId: "", status: "", automation: "", lastResult: "", q: "" });
   const set = (k: keyof typeof filters, v: string) => { setFilters((f) => ({ ...f, [k]: v })); setPage(1); };
 
   const load = useCallback(async () => {
+    if (!ready) return;
     const p = new URLSearchParams({ page: String(page) });
     if (filters.projectId) p.set("projectId", filters.projectId);
     if (filters.status) p.set("status", filters.status);
@@ -41,7 +43,7 @@ export default function TestCasesPage() {
     } catch (e) {
       setError(errorText(e, "Failed to load test cases"));
     }
-  }, [filters, page]);
+  }, [filters, page, ready]);
 
   useEffect(() => {
     const t = setTimeout(() => void load(), 200);

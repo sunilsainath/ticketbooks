@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FolderKanban, Plus, Users } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Skeleton, EmptyState, Input, Label, SearchField, FilterSelect, FilterToggle } from "@/components/ui/field";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -24,9 +25,9 @@ export default function ProjectsPage() {
   const [form, setForm] = useState({ name: "", key: "", description: "" });
   const [formError, setFormError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [q, setQ] = useState("");
-  const [sort, setSort] = useState("name");
-  const [hideEmpty, setHideEmpty] = useState(false);
+  const [q, setQ] = useSavedState("projects", "q", "");
+  const [sort, setSort] = useSavedState("projects", "sort", "name");
+  const [hideEmpty, setHideEmpty] = useSavedState("projects", "hideEmpty", false);
 
   useEffect(() => {
     api<{ projects: Project[] }>("/api/projects").then((d) => setProjects(d.projects)).catch((e) => setError(e instanceof ApiError ? e.message : "Failed"));

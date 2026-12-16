@@ -379,7 +379,7 @@ function EmailTab() {
               <div><Label>SMTP host</Label><Input value={String(cfg.smtpHost ?? "")} placeholder="smtp.gmail.com" onChange={(e) => set("smtpHost", e.target.value)} /></div>
               <div><Label>Port</Label><Input type="number" value={String(cfg.smtpPort ?? 587)} onChange={(e) => set("smtpPort", Number(e.target.value))} /></div>
               <div><Label>Username</Label><Input value={String(cfg.smtpUser ?? "")} onChange={(e) => set("smtpUser", e.target.value)} /></div>
-              <div><Label>Password</Label><Input type="password" value={String(cfg.smtpPassword ?? "")} onChange={(e) => set("smtpPassword", e.target.value)} /></div>
+              <div><Label>Password</Label><Input type="password" autoComplete="new-password" value={String(cfg.smtpPassword ?? "")} placeholder={cfg.smtpPasswordSet ? "Saved - leave blank to keep" : ""} onChange={(e) => set("smtpPassword", e.target.value)} /></div>
               <label className="flex items-center gap-2 text-xs sm:col-span-2">
                 <input type="checkbox" checked={Boolean(cfg.smtpSecure)} onChange={(e) => set("smtpSecure", e.target.checked)} className="accent-primary" />
                 Use TLS/SSL (port 465)

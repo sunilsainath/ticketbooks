@@ -17,15 +17,50 @@ export function RichTextEditor({
   placeholder = "Add description...",
   minHeight = 140,
   className,
+  mentionUsers,
 }: {
   value: string;
   onChange: (html: string) => void;
   placeholder?: string;
   minHeight?: number;
   className?: string;
+  /** When given, typing @ offers these people; picking one inserts @<email name>, which the server maps to exactly that user. */
+  mentionUsers?: MentionUser[];
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState(false);
+  const [mention, setMention] = useState<{ query: string; index: number } | null>(null);
+  const matches = mention && mentionUsers
+    ? mentionUsers.filter((u) => `${u.firstName} ${u.lastName} ${u.email}`.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 6)
+    : [];
+
+  // the "@query" right before the caret, if any
+  const caretMention = (): { node: Text; start: number; end: number; query: string } | null => {
+    const sel = window.getSelection();
+    if (!sel || !sel.isCollapsed || !sel.anchorNode || sel.anchorNode.nodeType !== Node.TEXT_NODE || !ref.current?.contains(sel.anchorNode)) return null;
+    const node = sel.anchorNode as Text;
+    const before = node.data.slice(0, sel.anchorOffset);
+    const m = /(?:^|[\s\u00a0])@([\w.-]{0,30})$/.exec(before);
+    return m ? { node, start: sel.anchorOffset - m[1].length - 1, end: sel.anchorOffset, query: m[1] } : null;
+  };
+  const trackMention = () => {
+    if (!mentionUsers) return;
+    const c = caretMention();
+    setMention(c ? { query: c.query, index: 0 } : null);
+  };
+  const pickMention = (u: MentionUser) => {
+    const c = caretMention();
+    if (!c) return;
+    const range = document.createRange();
+    range.setStart(c.node, c.start);
+    range.setEnd(c.node, c.end);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.execCommand("insertText", false, `@${u.email.split("@")[0]}\u00a0`);
+    setMention(null);
+    emit();
+  };
 
   useEffect(() => {
     if (ref.current && value !== ref.current.innerHTML && document.activeElement !== ref.current) {
@@ -97,8 +132,22 @@ export function RichTextEditor({
         role="textbox"
         aria-multiline="true"
         data-placeholder={placeholder}
-        onInput={emit}
-        onBlur={emit}
+        onInput={() => { emit(); trackMention(); }}
+        onBlur={() => { emit(); setTimeout(() => setMention(null), 150); }}
+        onKeyDown={(e) => {
+          if (!mention || !matches.length) return;
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            const d = e.key === "ArrowDown" ? 1 : -1;
+            setMention({ ...mention, index: (mention.index + d + matches.length) % matches.length });
+          } else if (e.key === "Enter" || e.key === "Tab") {
+            e.preventDefault();
+            pickMention(matches[Math.min(mention.index, matches.length - 1)]);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            setMention(null);
+          }
+        }}
         className={cn("rte-content w-full overflow-y-auto px-3.5 py-3 text-sm leading-relaxed", preview && "hidden")}
         style={{ minHeight }}
         onPaste={(e) => {
@@ -109,6 +158,22 @@ export function RichTextEditor({
           emit();
         }}
       />
+      {mention && matches.length > 0 && (
+        <div role="listbox" aria-label="Mention someone" className="border-t bg-card p-1">
+          {matches.map((u, i) => (
+            <button
+              key={u.id} type="button" role="option" aria-selected={i === mention.index}
+              onMouseDown={(e) => { e.preventDefault(); pickMention(u); }}
+              className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs", i === mention.index ? "bg-accent" : "hover:bg-muted")}
+            >
+              <span className="font-medium">{u.firstName} {u.lastName}</span>
+              <span className="truncate text-muted-foreground">@{u.email.split("@")[0]}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
+
+export type MentionUser = { id: string; firstName: string; lastName: string; email: string };

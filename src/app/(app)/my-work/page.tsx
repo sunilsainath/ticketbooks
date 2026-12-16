@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BellRing, Eye, CheckCircle2, UserCheck, PenSquare, History } from "lucide-react";
 import { api } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Skeleton, EmptyState, Select, FilterSelect } from "@/components/ui/field";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge, PriorityBadge, TypeIcon, DueBadge } from "@/components/tickets/badges";
@@ -38,8 +39,11 @@ export default function MyWorkPage() {
 
 function MyWorkInner() {
   const params = useSearchParams();
-  const [tab, setTab] = useState<string>(params.get("tab") ?? "assigned");
-  const [statusFilter, setStatusFilter] = useState("");
+  const urlTab = params.get("tab");
+  const [tab, setTab, tabReady] = useSavedState<string>("my-work", "tab", "assigned");
+  const [statusFilter, setStatusFilter, statusReady] = useSavedState("my-work", "status", "");
+  useEffect(() => { if (tabReady && urlTab && urlTab !== tab) setTab(urlTab); }, [tabReady, urlTab]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ready = tabReady && statusReady && (!urlTab || tab === urlTab);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [statuses, setStatuses] = useState<{ id: string; name: string }[]>([]);
   const [mentions, setMentions] = useState<{ id: string; title: string; body: string | null; createdAt: string; ticket?: { key: string; title: string } | null }[] | null>(null);
@@ -52,7 +56,7 @@ function MyWorkInner() {
   const doneStatusIds = statuses.filter((s) => ["Done", "Closed", "Resolved"].includes(s.name)).map((s) => s.id);
 
   const load = useCallback(async () => {
-    if (!tab) return;
+    if (!tab || !ready) return;
     if (tab === "mentioned" || tab === "viewed") return;
     setRows(null);
     let qs = "pageSize=100&sort=updated_desc";
@@ -67,7 +71,7 @@ function MyWorkInner() {
       setRows([]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, statusFilter, JSON.stringify(doneStatusIds)]);
+  }, [tab, statusFilter, ready, JSON.stringify(doneStatusIds)]);
 
   useEffect(() => { void load(); }, [load]);
 

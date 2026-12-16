@@ -13,6 +13,9 @@ export const GET = authRoute(async (_req, user) => {
   if (!user.permissions.includes("*") && !user.permissions.includes("settings.manage")) {
     return ok({ organization: map.organization, security: { passwordMinLength: (map.security as { passwordMinLength?: number })?.passwordMinLength ?? 10 } });
   }
+  // The SMTP password is write-only: never sent back (it would reach every admin browser and AI tool reading settings)
+  const email = map.email as Record<string, unknown> | undefined;
+  if (email?.smtpPassword) map.email = { ...email, smtpPassword: "", smtpPasswordSet: true };
   return ok(map);
 });
 
@@ -44,6 +47,16 @@ export const PATCH = authRoute(async (req, user) => {
   } else {
     if (typeof value !== "object" || value === null || Array.isArray(value)) throw badRequest("Setting value must be an object");
     stored = value as Record<string, unknown>;
+    if (key === "email") {
+      // a blank password keeps the saved one (GET never returns it); smtpPasswordSet is display-only
+      const { smtpPasswordSet: _shown, ...rest } = stored as Record<string, unknown>;
+      stored = rest;
+      if (!rest.smtpPassword) {
+        const current = await db.setting.findUnique({ where: { key: "email" } });
+        const saved = (current?.value as { smtpPassword?: string } | undefined)?.smtpPassword;
+        stored = saved ? { ...rest, smtpPassword: saved } : rest;
+      }
+    }
   }
 
   await db.setting.upsert({

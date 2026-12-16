@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DndContext, PointerSensor, useSensor, useSensors, useDroppable, useDraggable, type DragEndEvent } from "@dnd-kit/core";
 import { api, ApiError } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Select, Skeleton, EmptyState, FilterSelect } from "@/components/ui/field";
 import { Avatar } from "@/components/ui/avatar";
 import { PriorityBadge, DueBadge, TypeIcon, StatusBadge } from "@/components/tickets/badges";
@@ -42,21 +43,28 @@ function BacklogInner() {
   const router = useRouter();
   const { toast } = useToast();
   const [projects, setProjects] = useState<{ id: string; key: string }[]>([]);
-  const [projectId, setProjectId] = useState(params.get("projectId") ?? "");
+  const urlProject = params.get("projectId");
+  const [projectId, setProjectId, projectReady] = useSavedState("backlog", "projectId", "");
   const [meta, setMeta] = useState<Meta | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [typeFilter, setTypeFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useSavedState("backlog", "type", "");
+  // a project in the URL (a link from elsewhere) wins; a saved project that no longer exists falls back to the first
+  useEffect(() => {
+    if (!projectReady) return;
+    if (urlProject && urlProject !== projectId) setProjectId(urlProject);
+    else if (projects.length && !projects.some((p) => p.id === projectId)) setProjectId(projects[0].id);
+  }, [projectReady, urlProject, projects]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ready = projectReady && (!urlProject || projectId === urlProject);
 
   useEffect(() => {
     api<Meta>("/api/meta").then((m) => {
       setMeta(m);
       setProjects(m.projects);
-      setProjectId((cur) => cur || m.projects[0]?.id || "");
     }).catch(() => {});
   }, []);
 
   const load = useCallback(async () => {
-    if (!projectId) return;
+    if (!projectId || !ready) return;
     try {
       const d = await api<{ tickets: Row[] }>("/api/tickets?projectId=" + projectId + "&pageSize=200&parentIdNull=true");
       setRows(d.tickets);
@@ -64,7 +72,7 @@ function BacklogInner() {
       toast({ title: e instanceof ApiError ? e.message : "Failed to load backlog", variant: "error" });
       setRows([]);
     }
-  }, [projectId, toast]);
+  }, [projectId, ready, toast]);
 
   useEffect(() => { void load(); }, [load]);
 

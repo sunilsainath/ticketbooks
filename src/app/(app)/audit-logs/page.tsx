@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ScrollText, Search } from "lucide-react";
 import { api } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Input, Skeleton, EmptyState, Select, FilterSelect, SearchField } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 
@@ -16,12 +17,14 @@ const ACTIONS = ["", "LOGIN", "LOGIN_FAILED", "LOGOUT", "USER_CREATED", "USER_UP
 
 export default function AuditLogsPage() {
   const [items, setItems] = useState<Log[] | null>(null);
-  const [q, setQ] = useState("");
-  const [action, setAction] = useState("");
+  const [q, setQ, qReady] = useSavedState("audit-logs", "q", "");
+  const [action, setAction, actionReady] = useSavedState("audit-logs", "action", "");
+  const ready = qReady && actionReady;
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
 
   const load = useCallback(async () => {
+    if (!ready) return;
     setItems(null);
     try {
       const sp = new URLSearchParams({ page: String(page) });
@@ -33,7 +36,7 @@ export default function AuditLogsPage() {
     } catch {
       setItems([]);
     }
-  }, [page, q, action]);
+  }, [page, q, action, ready]);
 
   useEffect(() => { void load(); }, [load]);
 

@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, Suspense } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Filter, ChevronLeft, ChevronRight, Trash2, UserPlus, Flag, AlarmClock, X } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Input, Select, Skeleton, EmptyState, FilterSelect, FilterToggle, ClearFilters, SearchField } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
@@ -69,15 +70,39 @@ function TicketsInner() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // Saved filters: opening /tickets with no filters in the URL brings back the last ones; any change is saved.
+  const current = (() => { const sp = new URLSearchParams(params.toString()); sp.delete("page"); return sp.toString(); })();
+  const [savedQuery, setSavedQuery, savedReady] = useSavedState("tickets", "query", "");
+  const restored = useRef(false);
+  const restoring = savedReady && !restored.current && !current && !!savedQuery;
+  useEffect(() => {
+    if (!savedReady || restored.current) return;
+    restored.current = true;
+    if (!current && savedQuery) router.replace(`/tickets?${savedQuery}`);
+  }, [savedReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (savedReady && restored.current && current !== savedQuery) setSavedQuery(current);
+  }, [current, savedReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setQ(params.get("q") ?? ""); }, [params]);
+  const ready = savedReady && !restoring;
+  const urlQ = params.get("q")?.trim() ?? "";
+  // typing searches after a short pause (and so is saved with the other filters)
+  useEffect(() => {
+    if (q.trim() === urlQ) return;
+    const t = setTimeout(() => setParam("q", q.trim()), 400);
+    return () => clearTimeout(t);
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     api<Meta>("/api/meta").then(setMeta).catch(() => {});
     api<{ user: { id: string; permissions: string[] } }>("/api/auth/me").then((d) => setMe(d.user)).catch(() => {});
   }, []);
 
   const fetchRows = useCallback(async () => {
+    if (!ready) return;
     setRows(null);
     const sp = new URLSearchParams();
-    if (q.trim()) sp.set("q", q.trim());
+    if (urlQ) sp.set("q", urlQ);
     if (projectId) sp.set("projectId", projectId);
     if (componentId) sp.set("componentId", componentId);
     if (statusIds) sp.set("statusIds", statusIds);
@@ -98,17 +123,24 @@ function TicketsInner() {
       toast({ title: e instanceof ApiError ? e.message : "Failed to load tickets", variant: "error" });
       setRows([]);
     }
-  }, [q, projectId, componentId, statusIds, priorityIds, assigneeId, overdue, sla, sort, page, toast]);
+  }, [ready, urlQ, projectId, componentId, statusIds, priorityIds, assigneeId, overdue, sla, sort, page, toast]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     void fetchRows();
   }, [fetchRows]);
 
+  // Build on the URL we last asked for until the router has applied it: router.replace lands a moment later, and two
+  // quick filter clicks would otherwise each start from the old URL and the second would drop the first.
+  const pendingQs = useRef<string | null>(null);
+  useEffect(() => { if (pendingQs.current === params.toString()) pendingQs.current = null; }, [params]);
   const setParam = (k: string, v: string) => {
-    const sp = new URLSearchParams(params.toString());
+    const sp = new URLSearchParams(pendingQs.current ?? window.location.search);
     if (v) sp.set(k, v); else sp.delete(k);
     if (k !== "page") sp.delete("page");
-    router.replace(`/tickets?${sp.toString()}`);
+    const qs = sp.toString();
+    pendingQs.current = qs;
+    setTimeout(() => { if (pendingQs.current === qs) pendingQs.current = null; }, 1500); // never outlive a lost navigation
+    router.replace(`/tickets?${qs}`);
   };
 
   const canManage = Boolean(me && (me.permissions.includes("*") || me.permissions.includes("ticket.assign")));

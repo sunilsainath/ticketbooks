@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
-  Eye, EyeOff, Hand, Trash2, Send, Paperclip, Pencil, X as CloseIcon,
+  Eye, EyeOff, Hand, Trash2, Send, Paperclip, Pencil, X as CloseIcon, Check,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,7 @@ type TicketDetail = {
   component?: { id: string; name: string; wikiPageId: string | null } | null;
 };
 type Meta = {
-  statuses: { id: string; name: string; category: string }[];
+  statuses: { id: string; name: string; category: string; color: string }[];
   priorities: { id: string; name: string; order: number }[];
   types: { id: string; name: string }[];
   sprints: { id: string; name: string }[];
@@ -235,12 +235,23 @@ export default function TicketPage() {
               </h1>
             )}
 
+            {/* Tags sit under the title, as in Azure DevOps */}
+            {(p.canEdit || t.labels.length > 0) && (
+              <div data-testid="ticket-tags">
+                <TagPicker
+                  projectKey={t.project.key} value={t.labels} canEdit={p.canEdit} align="left"
+                  onChange={(labelIds) => patch({ labelIds }, "Tags updated")}
+                  onError={(m) => toast({ title: m, variant: "error" })}
+                />
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-2">
               {meta && (p.canChangeStatus ?? p.canEdit) ? (
                 <Dropdown trigger={<StatusBadge name={t.status.name} color={t.status.color} />}>
                   {(close) => meta.statuses.map((s) => (
                     <DropdownItem key={s.id} onClick={() => { close(); void patch({ statusId: s.id }, "Status changed"); }}>
-                      <StatusBadge name={s.name} color="#52525b" size="sm" /> {s.name === t.status.name && "✓"}
+                      <StatusBadge name={s.name} color={s.color} size="sm" /> {s.name === t.status.name && <Check className="ml-auto h-3.5 w-3.5 text-primary" />}
                     </DropdownItem>
                   ))}
                 </Dropdown>
@@ -386,14 +397,6 @@ export default function TicketPage() {
           </MetaBlock>
 
           <ComponentBlock projectKey={t.project.key} value={t.component ?? null} canEdit={p.canEdit} onChange={(id) => patch({ componentId: id }, "Component updated")} />
-
-          <MetaBlock title="Tags">
-            <TagPicker
-              projectKey={t.project.key} value={t.labels} canEdit={p.canEdit}
-              onChange={(labelIds) => patch({ labelIds }, "Tags updated")}
-              onError={(m) => toast({ title: m, variant: "error" })}
-            />
-          </MetaBlock>
 
           <ReleasesBlock projectKey={t.project.key} releases={t.releases ?? []} foundIn={t.foundInRelease ?? null} canEdit={p.canEdit} onChange={(id) => patch({ foundInReleaseId: id }, "Found-in version updated")} />
 

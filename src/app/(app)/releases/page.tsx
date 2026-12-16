@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Button } from "@/components/ui/button";
 import { Select, Skeleton, FilterSelect } from "@/components/ui/field";
 import { StatusPill } from "@/components/releases/shared";
@@ -17,18 +18,19 @@ const ymd = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 /** Release calendar across projects: a month grid plus the list of open versions. */
 export default function ReleasesCalendarPage() {
   const [month, setMonth] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
-  const [project, setProject] = useState("");
+  const [project, setProject, ready] = useSavedState("releases", "project", "");
   const [projects, setProjects] = useState<string[]>([]);
   const [data, setData] = useState<Cal | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { api<{ projects: { key: string }[] }>("/api/meta").then((m) => setProjects(m.projects.map((p) => p.key))).catch(() => {}); }, []);
   useEffect(() => {
+    if (!ready) return;
     setData(null);
     const sp = new URLSearchParams({ from: month.toISOString(), to: new Date(month.getFullYear(), month.getMonth() + 1, 1).toISOString() });
     if (project) sp.set("project", project);
     api<Cal>(`/api/releases/calendar?${sp}`).then((d) => { setData(d); setError(null); }).catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load releases"));
-  }, [month, project]);
+  }, [month, project, ready]);
 
   const cells = useMemo(() => {
     const lead = (month.getDay() + 6) % 7;

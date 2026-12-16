@@ -8,6 +8,7 @@ import {
   useDroppable, useDraggable, type DragStartEvent, type DragEndEvent,
 } from "@dnd-kit/core";
 import { api, ApiError } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Select, Skeleton, FilterSelect, ClearFilters } from "@/components/ui/field";
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge, PriorityBadge, TypeIcon, DueBadge, LabelChip, SlaBadge } from "@/components/tickets/badges";
@@ -40,31 +41,34 @@ function BoardInner() {
   const router = useRouter();
   const { toast } = useToast();
   const [projects, setProjects] = useState<{ id: string; key: string; name: string }[]>([]);
-  const [projectId, setProjectId] = useState(params.get("projectId") ?? "");
+  const urlProject = params.get("projectId");
+  const [projectId, setProjectId, projectReady] = useSavedState("board", "projectId", "");
   const [statuses, setStatuses] = useState<Status[] | null>(null);
   const [cards, setCards] = useState<Card[] | null>(null);
   const [dragging, setDragging] = useState<Card | null>(null);
   const [priorities, setPriorities] = useState<Priority[]>([]);
   const [users, setUsers] = useState<BoardUser[]>([]);
-  const [assigneeFilter, setAssigneeFilter] = useState("");
-  const [priorityFilter, setPriorityFilter] = useState("");
-  const [viewMode, setViewMode] = useState<"board" | "list">(() => {
-    if (typeof window !== "undefined") return (localStorage.getItem("board-view") as "board" | "list") || "board";
-    return "board";
-  });
+  const [assigneeFilter, setAssigneeFilter] = useSavedState("board", "assignee", "");
+  const [priorityFilter, setPriorityFilter] = useSavedState("board", "priority", "");
+  const [viewMode, setViewMode] = useSavedState<"board" | "list">("board", "view", "board");
+  useEffect(() => {
+    if (!projectReady) return;
+    if (urlProject && urlProject !== projectId) setProjectId(urlProject);
+    else if (projects.length && !projects.some((p) => p.id === projectId)) setProjectId(projects[0].id);
+  }, [projectReady, urlProject, projects]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ready = projectReady && (!urlProject || projectId === urlProject);
 
   useEffect(() => {
     api<{ statuses: Status[]; projects: { id: string; key: string; name: string }[]; priorities: Priority[]; users: BoardUser[] }>("/api/meta").then((m) => {
       setStatuses([...m.statuses].sort((a, b) => a.order - b.order));
       setProjects(m.projects);
-      setProjectId((cur) => cur || m.projects[0]?.id || "");
       setPriorities([...m.priorities].sort((a, b) => b.order - a.order));
       setUsers(m.users);
     }).catch(() => {});
   }, []);
 
   const load = useCallback(async () => {
-    if (!projectId) return;
+    if (!projectId || !ready) return;
     try {
       const d = await api<{ tickets: Card[] }>("/api/tickets?projectId=" + projectId + "&pageSize=200&parentIdNull=true");
       setCards(d.tickets);
@@ -72,7 +76,7 @@ function BoardInner() {
       toast({ title: e instanceof ApiError ? e.message : "Failed to load board", variant: "error" });
       setCards([]);
     }
-  }, [projectId, toast]);
+  }, [projectId, ready, toast]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -128,10 +132,6 @@ function BoardInner() {
     filteredCards?.forEach((c) => map.get(c.status.id)?.push(c));
     return map;
   }, [statuses, filteredCards]);
-
-  useEffect(() => {
-    localStorage.setItem("board-view", viewMode);
-  }, [viewMode]);
 
   const hasFilters = assigneeFilter || priorityFilter;
   const clearFilters = () => { setAssigneeFilter(""); setPriorityFilter(""); };

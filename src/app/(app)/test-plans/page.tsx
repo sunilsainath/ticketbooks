@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClipboardCheck, Plus } from "lucide-react";
 import { api } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState, Input, Label, Select, Skeleton, Textarea, FilterSelect } from "@/components/ui/field";
@@ -24,14 +25,16 @@ export default function TestPlansPage() {
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const [projectId, setProjectId] = useState("");
-  const [status, setStatus] = useState("ACTIVE");
+  const [projectId, setProjectId, projectReady] = useSavedState("test-plans", "projectId", "");
+  const [status, setStatus, statusReady] = useSavedState("test-plans", "status", "ACTIVE");
+  const ready = projectReady && statusReady;
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ projectId: "", name: "", description: "", sprintId: "", startDate: "", endDate: "" });
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
+    if (!ready) return;
     const p = new URLSearchParams({ page: String(page) });
     if (projectId) p.set("projectId", projectId);
     if (status) p.set("status", status);
@@ -41,7 +44,7 @@ export default function TestPlansPage() {
     } catch (e) {
       setError(errorText(e, "Failed to load test plans"));
     }
-  }, [page, projectId, status]);
+  }, [page, projectId, status, ready]);
   useEffect(() => { void load(); }, [load]);
 
   const openCreate = () => {

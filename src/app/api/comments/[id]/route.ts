@@ -16,7 +16,11 @@ export const PATCH = authRoute(async (req, user, ctx: Ctx) => {
 
   const updated = await db.comment.update({ where: { id }, data: { body: data.body, editedAt: new Date() } });
   await recordHistory(db, { ticketId: comment.ticketId, userId: user.id, field: "comment", oldValue: plainExcerpt(comment.body, 80), newValue: plainExcerpt(data.body, 80), message: "Comment edited" });
-  void comment.ticket.key;
+  // people newly @mentioned by the edit are told, once; those already mentioned before are not emailed again
+  const { notifyMentions, extractMentions } = await import("@/lib/tickets/service");
+  const users = await db.user.findMany({ select: { id: true, firstName: true, lastName: true, email: true } });
+  const ticket = await db.ticket.findUniqueOrThrow({ where: { id: comment.ticketId }, include: { project: true, status: true, priority: true, type: true, assignee: true, reporter: true } });
+  await notifyMentions(user, ticket, data.body, extractMentions(comment.body, users));
   return ok(updated);
 });
 

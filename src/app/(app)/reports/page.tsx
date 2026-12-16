@@ -7,6 +7,7 @@ import {
   Bar as RBar, BarChart, PieChart, Pie, Cell,
 } from "recharts";
 import { api } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Select, Skeleton } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { tooltipStyle } from "../dashboard/manager-dashboard";
@@ -19,11 +20,13 @@ const REPORTS = [
 ];
 
 export default function ReportsPage() {
-  const [type, setType] = useState("overview");
-  const [days, setDays] = useState(30);
+  const [type, setType, typeReady] = useSavedState("reports", "type", "overview");
+  const [days, setDays, daysReady] = useSavedState("reports", "days", 30);
+  const ready = typeReady && daysReady;
   const [rows, setRows] = useState<Record<string, unknown>[] | null>(null);
 
   const load = useCallback(async () => {
+    if (!ready) return;
     setRows(null);
     try {
       const d = await api<{ rows: Record<string, unknown>[] }>(`/api/reports?type=${type}&days=${days}`);
@@ -31,7 +34,7 @@ export default function ReportsPage() {
     } catch {
       setRows([]);
     }
-  }, [type, days]);
+  }, [type, days, ready]);
 
   useEffect(() => { void load(); }, [load]);
 

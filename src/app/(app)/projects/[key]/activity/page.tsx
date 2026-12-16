@@ -3,6 +3,7 @@
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Skeleton } from "@/components/ui/field";
 import ActivityTimeline, { type HistoryRow } from "../../../tickets/[key]/activity-timeline";
@@ -16,10 +17,11 @@ type Page = { project: { key: string; name: string }; history: HistoryRow[]; nex
 export default function ProjectActivityPage({ params }: { params: Promise<{ key: string }> }) {
   const { key } = use(params);
   const [users, setUsers] = useState<{ id: string; firstName: string; lastName: string }[]>([]);
-  const [userId, setUserId] = useState("");
-  const [field, setField] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [userId, setUserId, r1] = useSavedState(`activity:${key}`, "userId", "");
+  const [field, setField, r2] = useSavedState(`activity:${key}`, "field", "");
+  const [from, setFrom, r3] = useSavedState(`activity:${key}`, "from", "");
+  const [to, setTo, r4] = useSavedState(`activity:${key}`, "to", "");
+  const ready = r1 && r2 && r3 && r4;
   const [rows, setRows] = useState<HistoryRow[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [name, setName] = useState(key.toUpperCase());
@@ -39,10 +41,11 @@ export default function ProjectActivityPage({ params }: { params: Promise<{ key:
   }, [key, userId, field, from, to]);
 
   useEffect(() => {
+    if (!ready) return;
     setRows(null);
     fetchPage().then((d) => { setRows(d.history); setNext(d.nextCursor); setName(d.project.name); setError(null); })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load activity"));
-  }, [fetchPage]);
+  }, [fetchPage, ready]);
 
   const loadMore = async () => {
     if (!next) return;

@@ -558,25 +558,31 @@ export async function addComment(actor: SessionUser, key: string, body: string, 
   await db.ticket.update({ where: { id: ticket.id }, data: { updatedAt: new Date() } });
   await recordHistory(db, { ticketId: ticket.id, userId: actor.id, field: "comment", newValue: plainExcerpt(body, 120), message: "Comment added" });
 
-  const allUsers = await db.user.findMany({ where: { status: { not: "DISABLED" } }, select: { id: true, firstName: true, lastName: true, email: true } });
-  const mentioned = extractMentions(body, allUsers);
-  const stakeholders = (await stakeholderIds(ticket.id)).filter((id) => id !== comment.authorId);
-
+  // Each person gets one email per comment: people @mentioned get the "mention" one, everyone else on the ticket
+  // (assignee, reporter, watchers) gets "new comment". The author gets nothing.
+  const mentioned = await notifyMentions(actor, ticket, body);
+  const stakeholders = (await stakeholderIds(ticket.id)).filter((id) => id !== actor.id && !mentioned.includes(id));
   await notify({ userIds: stakeholders, actorId: actor.id, type: "COMMENT_ADDED", title: `New comment on ${ticket.key}`, body: `${actor.firstName} commented: ${plainExcerpt(body, 100)}`, ticketId: ticket.id });
   const cEmail = await renderEmail("comment_added", { ...baseVars(ticket, actor), comment_body: plainExcerpt(body, 300) });
-  for (const uid of stakeholders) {
-    const u = allUsers.find((x) => x.id === uid);
-    if (u) await queueEmail({ to: u.email, templateKey: "comment_added", ...cEmail, ticketId: ticket.id });
-  }
-  const mentionTargets = mentioned.filter((id) => id !== actor.id && !stakeholders.includes(id));
-  await notify({ userIds: mentionTargets, actorId: actor.id, type: "MENTION", title: `You were mentioned on ${ticket.key}`, body: `${actor.firstName} mentioned you in a comment`, ticketId: ticket.id });
-  const mEmail = await renderEmail("mention", { ...baseVars(ticket, actor), comment_body: plainExcerpt(body, 300) });
-  for (const uid of mentioned) {
-    const u = allUsers.find((x) => x.id === uid);
-    if (u) await queueEmail({ to: u.email, templateKey: "mention", ...mEmail, ticketId: ticket.id });
-  }
+  const recipients = await db.user.findMany({ where: { id: { in: stakeholders }, status: { not: "DISABLED" } }, select: { email: true } });
+  for (const u of recipients) await queueEmail({ to: u.email, templateKey: "comment_added", ...cEmail, ticketId: ticket.id });
   publishTicketChange(ticket.id);
   return comment;
+}
+
+/** Notifies (in-app + email) everyone @mentioned in a comment body, except the author and anyone in skip. Returns who was mentioned. */
+export async function notifyMentions(actor: SessionUser, ticket: Parameters<typeof baseVars>[0] & { id: string; key: string }, body: string, skip: string[] = []): Promise<string[]> {
+  const allUsers = await db.user.findMany({ where: { status: { not: "DISABLED" } }, select: { id: true, firstName: true, lastName: true, email: true } });
+  const mentioned = extractMentions(body, allUsers).filter((id) => id !== actor.id);
+  const targets = mentioned.filter((id) => !skip.includes(id));
+  if (!targets.length) return mentioned;
+  await notify({ userIds: targets, actorId: actor.id, type: "MENTION", title: `You were mentioned on ${ticket.key}`, body: `${actor.firstName} mentioned you: ${plainExcerpt(body, 100)}`, ticketId: ticket.id });
+  const mEmail = await renderEmail("mention", { ...baseVars(ticket, actor), comment_body: plainExcerpt(body, 300) });
+  for (const id of targets) {
+    const u = allUsers.find((x) => x.id === id);
+    if (u) await queueEmail({ to: u.email, templateKey: "mention", ...mEmail, ticketId: ticket.id });
+  }
+  return mentioned;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { resetSavedFilters } from "@/lib/saved-filters";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, Check, LogOut, Moon, Plus, Search, Sun, User as UserIcon, Settings as SettingsIcon, Monitor } from "lucide-react";
 import Link from "next/link";
@@ -57,6 +58,7 @@ export function Topbar({ user }: { user: SessionUser }) {
 
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    resetSavedFilters(); // they are kept on the server; the next sign-in loads them again
     router.push("/login");
     router.refresh();
   };

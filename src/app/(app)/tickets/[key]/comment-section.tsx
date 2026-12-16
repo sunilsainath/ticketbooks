@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Reply as ReplyIcon, Pencil, Trash2, Send } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { RichTextEditor } from "@/components/tickets/rich-text-editor";
+import { RichTextEditor, type MentionUser } from "@/components/tickets/rich-text-editor";
 import { renderRichText } from "@/lib/rich-text";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/providers";
@@ -34,6 +34,7 @@ export default function CommentSection({
 }) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const mentionUsers = useMentionUsers();
   const { toast } = useToast();
 
   const roots = comments.filter((c) => !c.parentId);
@@ -58,7 +59,7 @@ export default function CommentSection({
     <div className="space-y-4 p-4">
       {canComment && (
         <div>
-          <RichTextEditor value={draft} onChange={setDraft} placeholder="Add a comment... type @ to mention someone" minHeight={90} />
+          <RichTextEditor value={draft} onChange={setDraft} placeholder="Add a comment... type @ to mention someone" minHeight={90} mentionUsers={mentionUsers} />
           <div className="mt-2 flex items-center justify-between">
             <p className="text-[10px] text-muted-foreground">Mentioned users get an immediate notification.</p>
             <Button size="sm" onClick={() => void submit()} loading={sending}>
@@ -110,6 +111,7 @@ function CommentBubble({
   comment: CommentRow; ticketKey: string; mine: boolean; onChange: () => Promise<void>; compact?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const mentionUsers = useMentionUsers();
   const [draft, setDraft] = useState(comment.body);
   const [confirmDel, setConfirmDel] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -141,7 +143,7 @@ function CommentBubble({
   if (editing) {
     return (
       <div className="space-y-1.5">
-        <RichTextEditor value={draft} onChange={setDraft} minHeight={70} />
+        <RichTextEditor value={draft} onChange={setDraft} minHeight={70} mentionUsers={mentionUsers} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={() => { setEditing(false); setDraft(comment.body); }}>Cancel</Button>
           <Button size="sm" loading={busy} onClick={() => void saveEdit()}>Save</Button>
@@ -185,6 +187,7 @@ function ReplyBox({ ticketKey, parentId, onChange }: { ticketKey: string; parent
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const mentionUsers = useMentionUsers();
   const { toast } = useToast();
   if (!open) {
     return (
@@ -195,7 +198,7 @@ function ReplyBox({ ticketKey, parentId, onChange }: { ticketKey: string; parent
   }
   return (
     <div className="mt-1.5 space-y-1.5">
-      <RichTextEditor value={draft} onChange={setDraft} placeholder="Write a reply..." minHeight={60} />
+      <RichTextEditor value={draft} onChange={setDraft} placeholder="Write a reply..." minHeight={60} mentionUsers={mentionUsers} />
       <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
         <Button size="sm" loading={busy} disabled={!stripTags(draft).trim()}
@@ -220,4 +223,15 @@ function stripTags(html: string): string {
   const d = document.createElement("div");
   d.innerHTML = html;
   return d.textContent?.trim() ?? "";
+}
+
+// people to @mention, fetched once per page load and shared by every comment box
+let mentionUsersCache: Promise<MentionUser[]> | null = null;
+function useMentionUsers(): MentionUser[] {
+  const [users, setUsers] = useState<MentionUser[]>([]);
+  useEffect(() => {
+    mentionUsersCache ??= api<{ users: MentionUser[] }>("/api/meta").then((m) => m.users).catch(() => { mentionUsersCache = null; return []; });
+    void mentionUsersCache.then(setUsers);
+  }, []);
+  return users;
 }

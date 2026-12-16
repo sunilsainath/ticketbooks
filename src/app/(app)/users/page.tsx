@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
+import { useSavedState } from "@/lib/saved-filters";
 import { Input, Select, Skeleton, EmptyState, Label, FilterSelect, SearchField } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
@@ -23,15 +24,22 @@ type UserRow = {
 
 export default function UsersPage() {
   const [rows, setRows] = useState<UserRow[] | null>(null);
-  const [q, setQ] = useState("");
-  const [teamFilter, setTeamFilter] = useState("");
+  const [q, setQ, qReady] = useSavedState("users", "q", "");
+  const [teamFilter, setTeamFilter, teamReady] = useSavedState("users", "team", "");
+  const ready = qReady && teamReady;
   const [teams, setTeams] = useState<{ id: string; name: string }[]>([]);
   const [roles, setRoles] = useState<{ id: string; name: string }[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [canManage, setCanManage] = useState(false);
 
+  // reload when the team or the search text changes (search waits for a pause in typing)
   useEffect(() => {
-    void load();
+    if (!ready) return;
+    const t = setTimeout(() => void load(), q ? 300 : 0);
+    return () => clearTimeout(t);
+  }, [ready, q, teamFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
     api<{ teams: { id: string; name: string }[] }>("/api/teams").then((d) => setTeams(d.teams)).catch(() => {});
     api<{ user: { permissions: string[] } }>("/api/auth/me").then((d) => {
       setCanManage(d.user.permissions.includes("*") || d.user.permissions.includes("user.manage"));
