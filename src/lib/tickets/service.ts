@@ -247,6 +247,7 @@ const FIELDS: Record<string, FieldSpec> = {
   startDate: { field: "startDate", label: "start date", render: (v) => (v instanceof Date ? fmtDate(v) : v == null ? "None" : String(v)) },
   storyPoints: { field: "storyPoints", label: "story points" },
   estimateMinutes: { field: "estimateMinutes", label: "estimate" },
+  foundInReleaseId: { field: "foundInReleaseId", label: "found in version", render: async (v) => (typeof v === "string" ? (await db.release.findUnique({ where: { id: v }, select: { version: true } }))?.version ?? null : "None") },
 };
 
 function lookupName(model: "status" | "priority" | "ticketType" | "sprint") {
@@ -265,7 +266,7 @@ async function userLookup(v: unknown): Promise<string | null> {
 export type UpdateTicketPatch = Partial<{
   title: string; description: string; typeId: string; statusId: string; priorityId: string;
   assigneeId: string | null; sprintId: string | null; dueDate: Date | null; startDate: Date | null;
-  storyPoints: number | null; estimateMinutes: number | null; labelIds: string[];
+  storyPoints: number | null; estimateMinutes: number | null; labelIds: string[]; foundInReleaseId: string | null;
 }>;
 
 export async function updateTicket(actor: SessionUser, key: string, patch: UpdateTicketPatch): Promise<TicketWithRefs> {
@@ -324,6 +325,10 @@ export async function updateTicket(actor: SessionUser, key: string, patch: Updat
   if (data.sprintId) {
     const s = await db.sprint.findUnique({ where: { id: String(data.sprintId) } });
     if (!s) throw badRequest("Invalid sprint");
+  }
+  if (data.foundInReleaseId) {
+    const rel = await db.release.findFirst({ where: { id: String(data.foundInReleaseId), projectId: before.projectId, status: "RELEASED" } });
+    if (!rel) throw badRequest("Found-in version must be a released version of this project");
   }
   if (data.assigneeId) {
     const u = await db.user.findUnique({ where: { id: String(data.assigneeId) } });

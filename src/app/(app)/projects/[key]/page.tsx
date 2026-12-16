@@ -8,6 +8,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge, PriorityBadge, TypeIcon, DueBadge } from "@/components/tickets/badges";
 import { dueLabel, timeAgo } from "@/lib/utils";
 import { ProjectTags } from "@/components/tickets/project-tags";
+import { ReleasesCard } from "@/components/releases/releases-card";
 
 type Detail = {
   project: {
@@ -130,6 +131,7 @@ export default function ProjectOverviewPage({ params }: { params: Promise<{ key:
             </section>
           )}
 
+          <ReleasesCard projectKey={p.key} />
           <ProjectTags projectKey={p.key} />
         </div>
       </div>

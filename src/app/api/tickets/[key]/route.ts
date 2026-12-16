@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { authRoute, parseBody, ok } from "@/lib/api";
 import { forbidden, notFound } from "@/lib/errors";
 import { computeSla, getSlaPolicy } from "@/lib/sla";
+import { releasesOfTicket } from "@/lib/releases/service";
 import { updateTicket, archiveTicket, canViewTicket } from "@/lib/tickets/service";
 
 type Ctx = { params: Promise<{ key: string }> };
@@ -24,6 +25,7 @@ export const GET = authRoute(async (_req, user, ctx: Ctx) => {
         orderBy: { createdAt: "asc" },
       },
       labels: { include: { label: true } },
+      foundInRelease: { select: { id: true, version: true } },
       watchers: { include: { user: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } } } },
     },
   });
@@ -32,7 +34,7 @@ export const GET = authRoute(async (_req, user, ctx: Ctx) => {
   // Scope check
   if (!(await canViewTicket(user, t.id))) throw forbidden("You do not have access to this ticket");
 
-  const [comments, history, attachments] = await Promise.all([
+  const [comments, history, attachments, releases] = await Promise.all([
     db.comment.findMany({
       where: { ticketId: t.id, deletedAt: null },
       include: {
@@ -48,6 +50,7 @@ export const GET = authRoute(async (_req, user, ctx: Ctx) => {
       take: 200,
     }),
     db.attachment.findMany({ where: { ticketId: t.id }, include: { uploader: { select: { firstName: true, lastName: true } } }, orderBy: { createdAt: "desc" } }),
+    releasesOfTicket(t.id),
   ]);
 
   const emails = await db.emailEvent.findMany({
@@ -61,6 +64,7 @@ export const GET = authRoute(async (_req, user, ctx: Ctx) => {
     ticket: {
       ...t,
       labels: t.labels.map((l) => l.label),
+      releases,
       watchers: t.watchers.map((w) => w.user),
       isWatching: t.watchers.some((w) => w.userId === user.id),
       sla: computeSla({ dueDate: t.dueDate, resolveDueAt: t.resolveDueAt, statusCategory: t.status.category }, await getSlaPolicy()),
@@ -108,6 +112,7 @@ const patchSchema = z.object({
   storyPoints: z.number().int().min(0).max(1000).nullable().optional(),
   estimateMinutes: z.number().int().min(0).nullable().optional(),
   labelIds: z.array(z.string()).optional(),
+  foundInReleaseId: z.string().nullable().optional(),
 });
 
 export const PATCH = authRoute(async (req, user, ctx: Ctx) => {

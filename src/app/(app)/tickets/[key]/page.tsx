@@ -39,6 +39,8 @@ type TicketDetail = {
   createdAt: string; updatedAt: string; reopenedCount: number;
   labels: { id: string; name: string; color: string }[];
   watchers: UserRef[]; isWatching: boolean;
+  releases?: { id: string; version: string; status: string; prodDeployedAt: string | null }[];
+  foundInRelease?: { id: string; version: string } | null;
 };
 type Meta = {
   statuses: { id: string; name: string; category: string }[];
@@ -382,6 +384,8 @@ export default function TicketPage() {
             />
           </MetaBlock>
 
+          <ReleasesBlock projectKey={t.project.key} releases={t.releases ?? []} foundIn={t.foundInRelease ?? null} canEdit={p.canEdit} onChange={(id) => patch({ foundInReleaseId: id }, "Found-in version updated")} />
+
           <MetaBlock title="Details">
             <MetaRow label="Created"><span title={fmtDateTime(t.createdAt)}>{timeAgo(t.createdAt)}</span></MetaRow>
             <MetaRow label="Updated">{timeAgo(t.updatedAt)}</MetaRow>
@@ -448,6 +452,40 @@ function TicketSkeleton() {
         <Skeleton className="h-64" />
       </div>
     </div>
+  );
+}
+
+/** Which versions carry this ticket, and the version a bug was found in (any released version of the project). */
+function ReleasesBlock({ projectKey, releases, foundIn, canEdit, onChange }: {
+  projectKey: string; releases: NonNullable<TicketDetail["releases"]>; foundIn: TicketDetail["foundInRelease"]; canEdit: boolean; onChange: (id: string | null) => void;
+}) {
+  const [released, setReleased] = useState<{ id: string; version: string }[]>([]);
+  useEffect(() => {
+    if (!canEdit) return;
+    api<{ releases: { id: string; version: string; status: string }[] }>(`/api/projects/${projectKey}/releases`)
+      .then((d) => setReleased(d.releases.filter((r) => r.status === "RELEASED"))).catch(() => {});
+  }, [canEdit, projectKey]);
+  if (!releases.length && !foundIn && !released.length) return null;
+  return (
+    <MetaBlock title="Releases">
+      <div data-testid="ticket-releases">
+        {releases.map((r) => (
+          <MetaRow key={r.id} label={r.status === "ROLLED_BACK" ? "Rolled back" : "Version"}>
+            <Link href={`/projects/${projectKey}/releases/${r.version}`} className="text-primary hover:underline">
+              {r.version} {"\u00b7"} {r.status === "RELEASED" && r.prodDeployedAt ? `PROD ${fmtDate(r.prodDeployedAt)}` : r.status === "ROLLED_BACK" ? "rolled back" : r.status === "IN_QA" ? "in QA" : r.status === "READY" ? "ready" : "planned"}
+            </Link>
+          </MetaRow>
+        ))}
+        {canEdit && released.length > 0 ? (
+          <MetaRow label="Found in">
+            <Select value={foundIn?.id ?? ""} onChange={(e) => onChange(e.target.value || null)} className="h-7 w-32 text-xs" aria-label="Found in version">
+              <option value="">None</option>
+              {released.map((r) => <option key={r.id} value={r.id}>{r.version}</option>)}
+            </Select>
+          </MetaRow>
+        ) : foundIn && <MetaRow label="Found in">{foundIn.version}</MetaRow>}
+      </div>
+    </MetaBlock>
   );
 }
 

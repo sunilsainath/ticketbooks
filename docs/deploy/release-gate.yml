@@ -1,0 +1,64 @@
+# Strike release gate (template: copy to .github/workflows/release-gate.yml)
+#
+# - A PR from release/<version> into the PROD branch runs the "release-gate" job. It asks Strike
+#   whether <version> may ship: every ticket done, test plan passed, signed off, version order OK.
+#   Strike answers 200 when ready and 409 when not, so the check fails until it is ready.
+# - A push to the QA or PROD branch records the deployment in Strike (PROD is gated again, and the
+#   first PROD success marks the version RELEASED and locks its ticket list).
+#
+# Setup:
+#   1. Repository secret STRIKE_CI_TOKEN: a CI token (Settings > CI tokens in Strike) owned by a user whose
+#      role has release.manage (QA) and release.deploy_prod (PROD). The token works only on the test-result
+#      and release endpoints.
+#   2. Repository variables STRIKE_URL (e.g. https://strike.example.com), STRIKE_PROJECT (e.g. OPS),
+#      PROD_BRANCH and QA_BRANCH (the same names saved on the project's Releases page).
+#   3. GitHub branch protection on the PROD branch: require the "release-gate" status check, so a PR that
+#      is not ready cannot be merged and the host never deploys it.
+name: release-gate
+on:
+  pull_request:
+    branches: [main] # your PROD branch
+  push:
+    branches: [main, qa] # your PROD and QA branches
+
+jobs:
+  release-gate:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask Strike if the release is ready
+        run: |
+          VERSION="${HEAD_REF#release/}"
+          code=$(curl -s -o gate.json -w '%{http_code}' -G "$STRIKE_URL/api/releases/gate" \
+            --data-urlencode "project=$STRIKE_PROJECT" --data-urlencode "version=$VERSION" \
+            -H "Authorization: Bearer $STRIKE_CI_TOKEN")
+          cat gate.json; echo
+          [ "$code" = "200" ]
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          STRIKE_URL: ${{ vars.STRIKE_URL }}
+          STRIKE_PROJECT: ${{ vars.STRIKE_PROJECT }}
+          STRIKE_CI_TOKEN: ${{ secrets.STRIKE_CI_TOKEN }}
+
+  record-deployment:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Record the deployment in Strike
+        run: |
+          # The version comes from the merged release/<version> branch name, or from a v1.2.3 tag on the commit.
+          VERSION=$(git log -1 --format=%s | sed -nE 's#.*release/v?([0-9]+\.[0-9]+\.[0-9]+).*#\1#p')
+          [ -n "$VERSION" ] || VERSION=$(git tag --points-at HEAD | sed -nE 's#^v?([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | head -1)
+          [ -n "$VERSION" ] || { echo "No release version found for this commit; nothing to record."; exit 0; }
+          ENV=QA; [ "$BRANCH" = "$PROD_BRANCH" ] && ENV=PROD
+          curl -sf -X POST "$STRIKE_URL/api/releases/deployments" \
+            -H "Authorization: Bearer $STRIKE_CI_TOKEN" -H "Content-Type: application/json" \
+            -d "{\"project\":\"$STRIKE_PROJECT\",\"version\":\"$VERSION\",\"environment\":\"$ENV\",\"commitSha\":\"$GITHUB_SHA\"}"
+        env:
+          BRANCH: ${{ github.ref_name }}
+          PROD_BRANCH: ${{ vars.PROD_BRANCH }}
+          STRIKE_URL: ${{ vars.STRIKE_URL }}
+          STRIKE_PROJECT: ${{ vars.STRIKE_PROJECT }}
+          STRIKE_CI_TOKEN: ${{ secrets.STRIKE_CI_TOKEN }}

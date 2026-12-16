@@ -31,6 +31,7 @@ export const GET = authRoute(async (_req, _user, ctx: Ctx) => {
       id: project.id, key: project.key, name: project.name, description: project.description,
       lead: project.lead, team: project.team, sprints: project.sprints, labels: project.labels,
       totalTickets: project._count.tickets,
+      qaBranch: project.qaBranch, prodBranch: project.prodBranch, repoUrl: project.repoUrl,
     },
     statusBreakdown: statusCounts.map((c) => ({ ...sMap.get(c.statusId), count: c._count })).filter((x) => x.id).sort((a, b) => (a!.order ?? 0) - (b!.order ?? 0)),
     priorityBreakdown: priorityCounts.map((c) => ({ ...pMap.get(c.priorityId), count: c._count })).filter((x) => x.id),
@@ -43,6 +44,9 @@ const patchSchema = z.object({
   leadId: z.string().nullable().optional(),
   teamId: z.string().nullable().optional(),
   archived: z.boolean().optional(),
+  qaBranch: z.string().trim().max(120).nullable().optional(),
+  prodBranch: z.string().trim().max(120).nullable().optional(),
+  repoUrl: z.string().trim().url().max(300).nullable().optional(),
 });
 
 export const PATCH = authRoute(async (req, actor, ctx: Ctx) => {
@@ -53,7 +57,7 @@ export const PATCH = authRoute(async (req, actor, ctx: Ctx) => {
   if (!project) throw notFound("Project not found");
   const updated = await db.project.update({
     where: { id: project.id },
-    data: { name: data.name, description: data.description, leadId: data.leadId === undefined ? undefined : data.leadId || null, teamId: data.teamId === undefined ? undefined : data.teamId || null, archived: data.archived },
+    data: { name: data.name, description: data.description, leadId: data.leadId === undefined ? undefined : data.leadId || null, teamId: data.teamId === undefined ? undefined : data.teamId || null, archived: data.archived, qaBranch: data.qaBranch === undefined ? undefined : data.qaBranch || null, prodBranch: data.prodBranch === undefined ? undefined : data.prodBranch || null, repoUrl: data.repoUrl === undefined ? undefined : data.repoUrl || null },
   });
   await db.auditLog.create({ data: { userId: actor.id, action: "PROJECT_UPDATED", entityType: "Project", entityId: project.id } });
   return ok(updated);

@@ -43,6 +43,11 @@ import * as testPlanSuites from "@/app/api/test-plans/[key]/suites/route";
 import * as testSuite from "@/app/api/test-suites/[id]/route";
 import * as testSuitePoints from "@/app/api/test-suites/[id]/points/route";
 import * as testPoint from "@/app/api/test-points/[id]/route";
+import * as releases from "@/app/api/projects/[key]/releases/route";
+import * as release from "@/app/api/releases/[id]/route";
+import * as releaseTickets from "@/app/api/releases/[id]/tickets/route";
+import * as releaseGate from "@/app/api/releases/gate/route";
+import * as releaseDeployments from "@/app/api/releases/deployments/route";
 
 type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 type Args = Record<string, unknown>;
@@ -329,6 +334,21 @@ export const TOOLS: Tool[] = [
   },
   { name: "update_test_point", description: "Assign or unassign a test point's tester (needs testcase.manage).", method: "PATCH", handler: testPoint.PATCH, path: "/api/test-points/{id}", props: { id: str("Test point ID"), testerId: nstr("Tester user ID, null = unassigned") }, required: ["id", "testerId"] },
   { name: "remove_test_point", description: "Remove a test point from a suite (needs testcase.manage). Results stay on the test case.", method: "DELETE", handler: testPoint.DELETE, path: "/api/test-points/{id}", props: { id: str("Test point ID") }, required: ["id"] },
+  { name: "list_releases", description: "A project's versions with status, QA/PROD dates, ticket counts, migration-pending flag and the current PROD version.", method: "GET", handler: releases.GET, path: "/api/projects/{key}/releases", props: { key: str("Project key, e.g. OPS") }, required: ["key"] },
+  { name: "get_release", description: "One release: tickets, deployments, release notes, and the PROD readiness checklist (what still blocks it).", method: "GET", handler: release.GET, path: "/api/releases/{id}", props: { id: str("Release ID from list_releases") }, required: ["id"] },
+  {
+    name: "create_release", description: "Create a version (needs release.manage). Version is strict semver MAJOR.MINOR.PATCH, unique per project.", method: "POST", handler: releases.POST, path: "/api/projects/{key}/releases",
+    props: { key: str("Project key"), version: str("e.g. 1.4.0"), name: nstr("Optional name"), plannedDate: nstr(DATE), notes: str("Release notes, markdown"), testPlanId: nstr("Test plan ID that must pass before PROD"), hasMigration: bool("A manual DB migration is needed") },
+    required: ["key", "version"],
+  },
+  { name: "add_tickets_to_release", description: "Add tickets (same project) to an open release (needs release.manage). A released version is locked.", method: "POST", handler: releaseTickets.POST, path: "/api/releases/{id}/tickets", props: { id: str("Release ID"), ticketKeys: strs("Ticket keys, e.g. OPS-12") }, required: ["id", "ticketKeys"] },
+  { name: "remove_tickets_from_release", description: "Remove tickets from an open release (needs release.manage).", method: "DELETE", handler: releaseTickets.DELETE, path: "/api/releases/{id}/tickets", props: { id: str("Release ID"), ticketKeys: strs("Ticket keys") }, required: ["id", "ticketKeys"] },
+  {
+    name: "record_deployment", description: "Record a QA or PROD deployment of a version (QA needs release.manage, PROD needs release.deploy_prod). PROD is blocked unless the release is ready; the first PROD success marks it RELEASED and locks its tickets.", method: "POST", handler: releaseDeployments.POST, path: "/api/releases/deployments",
+    props: { project: str("Project key"), version: str("e.g. 1.4.0"), environment: oneOf(["QA", "PROD"], "Environment"), status: oneOf(["SUCCESS", "FAILED"], "Defaults to SUCCESS"), commitSha: str("Git commit"), notes: str("Notes") },
+    required: ["project", "version", "environment"],
+  },
+  { name: "get_release_gate", description: "Is a version ready for PROD? Returns the checklist; the HTTP status inside is 409 when it is not ready.", method: "GET", handler: releaseGate.GET, path: "/api/releases/gate", props: { project: str("Project key"), version: str("e.g. 1.4.0") }, required: ["project", "version"] },
 ];
 
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
