@@ -37,19 +37,15 @@ export default function ProjectOverviewPage({ params }: { params: Promise<{ key:
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api<Detail>("/api/projects/" + key).then(setData).catch((e) => setError(e instanceof ApiError ? e.message : "Failed"));
-    (async () => {
-      try {
-        const m = await api<{ projects: { id: string; key: string }[] }>("/api/meta");
-        const proj = m.projects.find((p) => p.key === key.toUpperCase());
-        if (proj) {
-          const d = await api<{ tickets: TicketRow[] }>("/api/tickets?projectId=" + proj.id + "&pageSize=8&sort=updated_desc");
-          setTickets(d.tickets);
-        } else setTickets([]);
-      } catch {
-        setTickets([]);
-      }
-    })();
+    api<Detail>("/api/projects/" + key)
+      .then((d) => {
+        setData(d);
+        // the project id comes from this response: /api/meta is cached and misses a project made in the last minute
+        api<{ tickets: TicketRow[] }>("/api/tickets?projectId=" + d.project.id + "&pageSize=8&sort=updated_desc")
+          .then((t) => setTickets(t.tickets))
+          .catch(() => setTickets([]));
+      })
+      .catch((e) => setError(e instanceof ApiError ? e.message : "Failed"));
   }, [key]);
 
   if (error) return <p className="text-sm text-destructive">{error}</p>;
@@ -65,7 +61,7 @@ export default function ProjectOverviewPage({ params }: { params: Promise<{ key:
       </nav>
 
       <header className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-5 shadow-sm">
-        <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-primary text-lg font-bold text-white">{p.key}</span>
+        <span className={"flex h-14 min-w-14 max-w-[40%] shrink-0 items-center justify-center rounded-xl bg-primary px-3 font-bold text-white " + (p.key.length > 4 ? "text-sm" : "text-lg")}><span className="truncate" title={p.key}>{p.key}</span></span>
         <div className="min-w-0 flex-1">
           <h1 className="text-lg font-bold tracking-tight">{p.name}</h1>
           <p className="mt-0.5 max-w-xl text-xs text-muted-foreground">{p.description ?? "No description."}</p>

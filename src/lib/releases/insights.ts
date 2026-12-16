@@ -5,7 +5,7 @@ import { countOutcomes } from "@/lib/testcases/rules";
 import { assertCanViewTicket, getTicketOr404 } from "@/lib/tickets/service";
 import { checklistFor, currentStatus, findRelease } from "./service";
 import { parseSemver } from "./rules";
-import { KEY_RE } from "@/lib/git/github";
+import { KEY_RE, prLabel } from "@/lib/git/github";
 import { HIDDEN_TICKET } from "@/lib/tickets/links";
 
 const DAY = 86400000;
@@ -42,11 +42,11 @@ export async function commitsOfTicket(actor: SessionUser, key: string) {
   await assertCanViewTicket(actor, t.id);
   const [links, events] = await Promise.all([
     db.commitLink.findMany({ where: { ticketId: t.id }, orderBy: { createdAt: "desc" } }),
-    db.ticketHistory.findMany({ where: { ticketId: t.id, field: "commit", newValue: { startsWith: "PR #" } }, orderBy: { createdAt: "asc" }, select: { newValue: true } }),
+    db.ticketHistory.findMany({ where: { ticketId: t.id, field: "commit", newValue: { startsWith: "PR " } }, orderBy: { createdAt: "asc" }, select: { newValue: true } }),
   ]);
-  const prState = (n: string) => events.filter((e) => e.newValue?.startsWith(`PR #${n} `)).map((e) => e.newValue!.split(" ").pop()!).pop() ?? null;
+  const prState = (n: string) => events.filter((e) => e.newValue?.startsWith(`PR ${prLabel(n)} `)).map((e) => e.newValue!.split(" ").pop()!).pop() ?? null;
   const red = await redactKeys(actor, links.flatMap((l) => [l.message, l.branch]));
-  return { commits: links.map((l) => ({ id: l.id, kind: l.kind, sha: l.sha, shortSha: l.kind === "COMMIT" ? l.sha.slice(0, 7) : `#${l.sha}`, message: red(l.message)!, author: l.author, url: l.url, branch: red(l.branch), createdAt: l.createdAt, state: l.kind === "PULL_REQUEST" ? prState(l.sha) : null })) };
+  return { commits: links.map((l) => ({ id: l.id, kind: l.kind, sha: l.sha, shortSha: l.kind === "COMMIT" ? l.sha.slice(0, 7) : prLabel(l.sha), message: red(l.message)!, author: l.author, url: l.url, branch: red(l.branch), createdAt: l.createdAt, state: l.kind === "PULL_REQUEST" ? prState(l.sha) : null })) };
 }
 
 /** Visible tickets with commits on the QA or PROD branch since the last PROD release that are in no release yet. */

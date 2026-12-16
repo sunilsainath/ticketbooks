@@ -46,6 +46,8 @@ function describe(h: HistoryRow): React.ReactNode {
       );
     case "description":
       return <>updated the description</>;
+    case "created": // the stored message only repeats this ("Created ticket X"); keep other sources such as inbound email
+      return <>{verb}{h.message && !h.message.startsWith("Created ticket") ? <> - {h.message}</> : null}</>;
     case "link":
       return h.newValue
         ? <>linked: <b>{h.newValue}</b></>

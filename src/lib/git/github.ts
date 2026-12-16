@@ -45,6 +45,9 @@ async function linkTickets(keys: string[], l: Link, event: string): Promise<numb
   return tickets.length;
 }
 
+/** "owner/repo#12" stays as is; a bare "12" (older rows, or no repo in the payload) becomes "#12". */
+export const prLabel = (id: string) => (id.includes("#") ? id : "#" + id);
+
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
@@ -75,7 +78,10 @@ export async function handleGithubEvent(event: string, payload: unknown): Promis
     if (!(["opened", "edited", "reopened"].includes(action) || (action === "closed" && merged))) return { handled: true, linked };
     const head = str(obj(pr.head).ref) || null;
     const keys = extractKeys(str(pr.title), str(pr.body), head);
-    linked += await linkTickets(keys, { sha: String(number), kind: "PULL_REQUEST", message: str(pr.title), author: str(obj(pr.user).login) || null, url: str(pr.html_url) || null, branch: head }, `PR #${number} ${merged ? "merged" : "opened"}`);
+    // The same PR number exists in every repo, so PRs are keyed "owner/repo#12" (plain "12" when the payload names no repo).
+    const repo = str(obj(p.repository).full_name);
+    const id = repo ? `${repo}#${number}` : String(number);
+    linked += await linkTickets(keys, { sha: id, kind: "PULL_REQUEST", message: str(pr.title), author: str(obj(pr.user).login) || null, url: str(pr.html_url) || null, branch: head }, `PR ${prLabel(id)} ${merged ? "merged" : "opened"}`);
     return { handled: true, linked };
   }
   return { handled: false, linked };

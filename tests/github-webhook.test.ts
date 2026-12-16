@@ -99,6 +99,16 @@ describe("pull_request", () => {
     const view = await commitsOfTicket(admin, ticketKey);
     expect(view.commits.find((c) => c.kind === "PULL_REQUEST")).toMatchObject({ shortSha: "#12", state: "merged" });
   });
+  it("keeps the same PR number in two repos apart", async () => {
+    const inRepo = (repo: string, action: string, merged = false) => ({ ...pr(action, merged), repository: { full_name: repo }, pull_request: { ...pr(action, merged).pull_request, number: 7, html_url: `https://github.com/${repo}/pull/7` } });
+    await send("pull_request", inRepo("o/api", "opened"));
+    await send("pull_request", inRepo("o/web", "closed", true));
+    const links = await db.commitLink.findMany({ where: { kind: "PULL_REQUEST", ticket: { key: ticketKey }, sha: { contains: "#7" } }, orderBy: { sha: "asc" } });
+    expect(links.map((l) => l.sha)).toEqual(["o/api#7", "o/web#7"]);
+    const view = await commitsOfTicket(admin, ticketKey);
+    const byLabel = Object.fromEntries(view.commits.filter((c) => c.kind === "PULL_REQUEST").map((c) => [c.shortSha, c.state]));
+    expect(byLabel).toMatchObject({ "o/api#7": "opened", "o/web#7": "merged" });
+  });
 });
 
 describe("suggest from commits", () => {
