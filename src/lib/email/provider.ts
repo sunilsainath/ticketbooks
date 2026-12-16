@@ -116,7 +116,8 @@ export async function getMailProvider(dbSetting?: unknown): Promise<MailProvider
       port: Number(cfg.smtpPort ?? process.env.SMTP_PORT ?? 587),
       secure: Boolean(String(cfg.smtpSecure ?? process.env.SMTP_SECURE) === "true"),
       user: cfg.smtpUser ?? process.env.SMTP_USER,
-      pass: cfg.smtpPassword ?? process.env.SMTP_PASSWORD,
+      // the env password only goes to the env host: a host typed into Settings must come with its own password
+      pass: cfg.smtpPassword ?? (cfg.smtpHost ? undefined : process.env.SMTP_PASSWORD),
       from: cfg.from,
     });
   }

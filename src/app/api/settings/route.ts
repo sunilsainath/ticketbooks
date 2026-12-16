@@ -55,7 +55,7 @@ export const PATCH = authRoute(async (req, user) => {
       if (!rest.smtpPassword) {
         const current = await db.setting.findUnique({ where: { key: "email" } });
         const cur = (current?.value ?? {}) as Record<string, unknown>;
-        const sameServer = ["smtpHost", "smtpPort", "smtpUser"].every((k) => String(cur[k] ?? "") === String(rest[k] ?? ""));
+        const sameServer = ["smtpHost", "smtpPort", "smtpUser", "smtpSecure"].every((k) => String(cur[k] ?? "") === String(rest[k] ?? ""));
         if (cur.smtpPassword && sameServer) stored = { ...rest, smtpPassword: cur.smtpPassword };
         else if (cur.smtpPassword && rest.provider === "smtp") throw badRequest("Enter the SMTP password again: the server or username changed");
       }

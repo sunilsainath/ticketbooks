@@ -116,3 +116,20 @@ describe("password hashing", () => {
     expect(await bcrypt.compare("wrong", hash)).toBe(false);
   });
 });
+
+describe("SMTP password stays with its server", () => {
+  it("never pairs the env SMTP_PASSWORD with a host typed into Settings", async () => {
+    const { getMailProvider } = await import("@/lib/email/provider");
+    const prev = { host: process.env.SMTP_HOST, pass: process.env.SMTP_PASSWORD };
+    process.env.SMTP_HOST = "smtp.env.example";
+    process.env.SMTP_PASSWORD = "env-secret";
+    try {
+      const cfgOf = async (s: object) => (await getMailProvider(s) as unknown as { cfg: { host: string; pass?: string } }).cfg;
+      expect((await cfgOf({ provider: "smtp", smtpHost: "other.example" })).pass).toBeUndefined();
+      expect(await cfgOf({ provider: "smtp" })).toMatchObject({ host: "smtp.env.example", pass: "env-secret" });
+    } finally {
+      if (prev.host === undefined) delete process.env.SMTP_HOST; else process.env.SMTP_HOST = prev.host;
+      if (prev.pass === undefined) delete process.env.SMTP_PASSWORD; else process.env.SMTP_PASSWORD = prev.pass;
+    }
+  });
+});
