@@ -26,6 +26,9 @@ export const PERMISSION_CATALOG: { key: string; label: string; description: stri
   { key: "notification.receive", label: "Notifications", description: "Receive in-app notifications" },
   { key: "testcase.manage", label: "Manage tests", description: "Create, edit and delete test cases, plans and suites; assign testers" },
   { key: "testcase.execute", label: "Run tests", description: "Record test results and link automated tests" },
+  { key: "release.manage", label: "Manage releases", description: "Create versions, add tickets, record QA deployments, edit release notes" },
+  { key: "release.deploy_prod", label: "Approve PROD releases", description: "Sign off a release and record PROD deployments and migrations" },
+  { key: "wiki.edit", label: "Edit wiki", description: "Create and edit wiki pages" },
 ];
 
 export const NOTIF_TYPES = {
