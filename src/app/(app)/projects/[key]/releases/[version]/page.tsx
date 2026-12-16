@@ -10,6 +10,7 @@ import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Input, Label, Select, Skeleton, Textarea } from "@/components/ui/field";
 import { StatusBadge, TypeIcon } from "@/components/tickets/badges";
 import { useToast } from "@/components/providers";
+import { SuggestFromCommits } from "@/components/releases/suggestions";
 import { Crumbs, EnvBadge, MigrationPending, StatusPill, type ReleaseList, type ReleasePerms } from "@/components/releases/shared";
 import { draftNotes, type Checklist } from "@/lib/releases/rules";
 import { renderRichText } from "@/lib/rich-text";
@@ -89,6 +90,7 @@ export default function ReleasePage({ params }: { params: Promise<{ key: string;
     setDeploy(null);
   }, `${deploy} deployment recorded`);
   const publish = () => act(async () => { await api(`${base}/wiki`, { method: "POST" }); }, data.wikiPage ? "Wiki page updated" : "Published to the wiki");
+  const emailNotes = () => act(async () => { await api(`${base}/email-notes`, { method: "POST" }); }, "Release notes emailed to the project members");
   const saveNotes = () => act(async () => { await api(base, { method: "PATCH", json: { notes } }); setNotes(null); setPreview(false); }, "Release notes saved");
 
   const prodBlocked = !checklist.ready && r.status !== "RELEASED";
@@ -130,6 +132,7 @@ export default function ReleasePage({ params }: { params: Promise<{ key: string;
                 <Button type="submit" variant="outline">Add</Button>
               </form>
             )}
+            {perm.manage && !locked && <SuggestFromCommits releaseId={r.id} onAdded={load} />}
             {locked && <p className="mb-3 text-xs text-muted-foreground">{r.status === "RELEASED" ? "Released: the ticket list is locked. Further changes need a new version." : "Rolled back: the ticket list is locked. Add these tickets to a newer version."}</p>}
             {data.hiddenTicketCount > 0 && <p className="mb-3 text-xs text-muted-foreground" data-testid="hidden-tickets">{data.hiddenTicketCount} more ticket{data.hiddenTicketCount === 1 ? "" : "s"} you don't have access to.</p>}
             {grouped.length === 0 && data.hiddenTicketCount === 0 ? <p className="text-xs text-muted-foreground">No tickets yet.</p> : grouped.map(([type, rows]) => (
@@ -156,6 +159,7 @@ export default function ReleasePage({ params }: { params: Promise<{ key: string;
               <h2 className="flex-1 text-sm font-semibold">Release notes</h2>
               {data.wikiPage && notes === null && <Link href={`/wiki/${data.wikiPage.space}/${data.wikiPage.slug}`} className="text-xs font-medium text-primary hover:underline" data-testid="release-wiki-link">View in wiki</Link>}
               {perm.manage && perm.wiki && notes === null && <Button size="sm" variant="outline" onClick={() => void publish()} data-testid="publish-wiki">{data.wikiPage ? "Update wiki page" : "Publish to wiki"}</Button>}
+              {perm.manage && r.status === "RELEASED" && notes === null && <Button size="sm" variant="outline" onClick={() => void emailNotes()} data-testid="email-notes">Email release notes to project members</Button>}
               {perm.manage && notes === null && <Button size="sm" variant="outline" onClick={() => { setNotes(r.notes); setPreview(false); }}>Edit</Button>}
               {notes !== null && (
                 <>

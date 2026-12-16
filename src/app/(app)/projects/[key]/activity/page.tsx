@@ -8,7 +8,7 @@ import { Input, Select, Skeleton } from "@/components/ui/field";
 import ActivityTimeline, { type HistoryRow } from "../../../tickets/[key]/activity-timeline";
 
 // The fields that appear in ticket history (the `field` column), as labelled in the timeline.
-const FIELDS = ["created", "status", "priority", "assignee", "title", "description", "type", "sprint", "labels", "component", "link", "comment", "attachment", "release", "due date", "start date", "story points", "deleted"];
+const FIELDS = ["created", "status", "priority", "assignee", "title", "description", "type", "sprint", "labels", "component", "link", "comment", "attachment", "release", "commit", "due date", "start date", "story points", "deleted"];
 
 type Page = { project: { key: string; name: string }; history: HistoryRow[]; nextCursor: string | null };
 

@@ -44,6 +44,7 @@ export const NOTIF_TYPES = {
   TICKET_REOPENED: "TICKET_REOPENED",
   TICKET_OVERDUE: "TICKET_OVERDUE",
   WATCH_UPDATED: "WATCH_UPDATED",
+  RELEASE_SHIPPED: "RELEASE_SHIPPED",
 } as const;
 
 export const EMAIL_TEMPLATES = [
@@ -62,5 +63,7 @@ export const EMAIL_TEMPLATES = [
   "otp_verification",
   "email_verification",
   "password_reset_otp",
+  "release_shipped",
+  "release_notes",
 ] as const;
 export type EmailTemplateKey = (typeof EMAIL_TEMPLATES)[number];

@@ -8,6 +8,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge, PriorityBadge, TypeIcon, DueBadge } from "@/components/tickets/badges";
 import { dueLabel, timeAgo } from "@/lib/utils";
 import { ProjectTags } from "@/components/tickets/project-tags";
+import { ProjectHealth } from "@/components/releases/project-health";
 import { ReleasesCard } from "@/components/releases/releases-card";
 import { ProjectComponents } from "@/components/tickets/project-components";
 import { BookOpen, History } from "lucide-react";
@@ -75,6 +76,8 @@ export default function ProjectOverviewPage({ params }: { params: Promise<{ key:
           <div className="flex items-center gap-2"><Avatar user={p.lead} size="md" /><div><p className="font-semibold">{p.lead ? `${p.lead.firstName} ${p.lead.lastName}` : "-"}</p><p className="text-muted-foreground">Project lead</p></div></div>
         </div>
       </header>
+
+      <ProjectHealth projectKey={p.key} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="rounded-xl border bg-card p-4 shadow-sm lg:col-span-2">

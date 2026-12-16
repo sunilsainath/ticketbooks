@@ -22,6 +22,7 @@ import CommentSection from "./comment-section";
 import ActivityTimeline from "./activity-timeline";
 import EmailThread from "./email-thread";
 import TestCasesTab from "./test-cases-tab";
+import DevelopmentSection from "./development-section";
 import LinksSection, { type LinkRow } from "./links-section";
 
 type UserRef = { id: string; firstName: string; lastName: string; email?: string; avatarUrl: string | null };
@@ -286,6 +287,8 @@ export default function TicketPage() {
 
           {/* Links */}
           <LinksSection ticketKey={t.key} links={data.links ?? []} hidden={data.hiddenLinks ?? 0} canEdit={p.canEdit} onChange={load} />
+
+          <DevelopmentSection ticketKey={t.key} />
 
           {/* Tabs */}
           <section className="rounded-xl border bg-card shadow-sm">

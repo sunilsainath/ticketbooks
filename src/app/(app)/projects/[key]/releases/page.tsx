@@ -62,6 +62,7 @@ export default function ReleasesPage({ params }: { params: Promise<{ key: string
           <h1 className="text-lg font-bold tracking-tight">Releases</h1>
           <p className="text-xs text-muted-foreground">Version-wise delivery for {data.project.name}</p>
         </div>
+        <Link href={`/projects/${PK}/release-report`} className="text-xs font-medium text-primary hover:underline" data-testid="report-link">Release report</Link>
         <div className="text-right text-xs">
           <p className="text-muted-foreground">On PROD now</p>
           <p className="text-lg font-bold" data-testid="current-prod">{data.currentProd ? data.currentProd.version : "Nothing yet"}</p>

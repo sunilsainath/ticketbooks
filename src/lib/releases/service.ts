@@ -5,6 +5,7 @@ import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { audit, recordHistory } from "@/lib/history";
 import { can, ticketScopeFor, type SessionUser } from "@/lib/rbac";
 import { countOutcomes } from "@/lib/testcases/rules";
+import { emailReleaseNotes, notifyShipped } from "./notifications";
 import { computeChecklist, parseSemver, type Checklist } from "./rules";
 
 const scopeOf = (u: SessionUser) => ({ deletedAt: null, ...ticketScopeFor(u) });
@@ -326,11 +327,13 @@ export async function recordDeployment(actor: SessionUser, r: ReleaseRow, input:
     data: { releaseId: r.id, environment: input.environment, status: input.status, commitSha: input.commitSha ?? null, notes: input.notes ?? null, deployedById: viaCi ? null : actor.id, source: viaCi ? "CI" : "MANUAL" },
   });
   const ticketIds = await releaseTicketIds(r.id);
+  let shipped = false;
   if (input.status === "SUCCESS") {
     if (prod) {
       // updateMany makes "first PROD success" atomic: only one caller flips the status and snapshots.
       const first = await db.release.updateMany({ where: { id: r.id, status: { in: OPEN } }, data: { status: "RELEASED", releasedAt: new Date() } });
       if (first.count) {
+        shipped = true;
         const rows = await db.releaseTicket.findMany({ where: { releaseId: r.id }, include: { ticket: { select: { title: true, status: { select: { name: true } } } } } });
         await Promise.all(rows.map((x) => db.releaseTicket.update({ where: { releaseId_ticketId: { releaseId: r.id, ticketId: x.ticketId } }, data: { shippedTitle: x.ticket.title, shippedStatus: x.ticket.status.name } })));
       }
@@ -340,7 +343,18 @@ export async function recordDeployment(actor: SessionUser, r: ReleaseRow, input:
   }
   await logToTickets(ticketIds, actor.id, `${input.status === "SUCCESS" ? "Shipped" : "Failed to ship"} to ${input.environment} in ${r.version}`, null, `${r.version} ${input.environment}${input.status === "FAILED" ? " (failed)" : ""}`);
   await audit({ userId: actor.id, action: "RELEASE_DEPLOYED", entityType: "Release", entityId: r.id, metadata: { version: r.version, environment: input.environment, status: input.status, commitSha: input.commitSha, source: d.source } });
+  if (shipped) await notifyShipped(r.id, viaCi ? null : actor.id); // never throws
   return d;
+}
+
+/** Emails the release notes of a released version to the project team. */
+export async function emailNotes(actor: SessionUser, id: string) {
+  need(actor, "release.manage");
+  const r = await findRelease(id);
+  if (r.status !== "RELEASED") throw conflict("Release notes can be emailed once the release is on PROD");
+  const sent = await emailReleaseNotes(id);
+  await audit({ userId: actor.id, action: "RELEASE_NOTES_EMAILED", entityType: "Release", entityId: id, metadata: { version: r.version, recipients: sent } });
+  return { sent };
 }
 
 export async function rollback(actor: SessionUser, id: string, notes?: string) {

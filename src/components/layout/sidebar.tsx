@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   LayoutDashboard, UserCheck, FolderKanban, Ticket as TicketIcon, Layers, KanbanSquare,
-  Inbox, BarChart3, Users, UsersRound, Bell, Settings, ScrollText, ChevronLeft, BookText, ClipboardCheck, ListChecks, BookOpen,
+  Inbox, BarChart3, Users, UsersRound, Bell, Settings, ScrollText, ChevronLeft, BookText, ClipboardCheck, ListChecks, BookOpen, CalendarDays,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +22,7 @@ const NAV = [
     { href: "/board", label: "Board", icon: KanbanSquare },
     { href: "/test-plans", label: "Test Plans", icon: ClipboardCheck },
     { href: "/test-cases", label: "Test Cases", icon: ListChecks },
+    { href: "/releases", label: "Releases", icon: CalendarDays },
     { href: "/wiki", label: "Wiki", icon: BookOpen },
     { href: "/reports", label: "Reports", icon: BarChart3 },
   ]},

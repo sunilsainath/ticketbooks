@@ -53,6 +53,10 @@ import * as wikiPage from "@/app/api/wiki/pages/[id]/route";
 import * as wikiSearch from "@/app/api/wiki/search/route";
 import * as ticketLinks from "@/app/api/tickets/[key]/links/route";
 import * as components from "@/app/api/projects/[key]/components/route";
+import * as ticketCommits from "@/app/api/tickets/[key]/commits/route";
+import * as releaseReportRoute from "@/app/api/projects/[key]/release-report/route";
+import * as projectHealthRoute from "@/app/api/projects/[key]/health/route";
+import * as releaseCalendar from "@/app/api/releases/calendar/route";
 
 type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 type Args = Record<string, unknown>;
@@ -355,6 +359,10 @@ export const TOOLS: Tool[] = [
     required: ["project", "version", "environment"],
   },
   { name: "get_release_gate", description: "Is a version ready for PROD? Returns the checklist; the HTTP status inside is 409 when it is not ready.", method: "GET", handler: releaseGate.GET, path: "/api/releases/gate", props: { project: str("Project key"), version: str("e.g. 1.4.0") }, required: ["project", "version"] },
+  { name: "list_ticket_commits", description: "Commits and pull requests that mention a ticket (from the GitHub webhook): short sha, message, author, branch, link and PR state.", method: "GET", handler: ticketCommits.GET, path: "/api/tickets/{key}/commits", props: { key: str("Ticket key, e.g. OPS-12") }, required: ["key"] },
+  { name: "get_release_report", description: "Per-version report for a project: tickets by type, scope added after the release left PLANNED, median cycle time (days) and escaped defects. Numbers cover only tickets you can see unless you have team/org report access.", method: "GET", handler: releaseReportRoute.GET, path: "/api/projects/{key}/release-report", props: { key: str("Project key") }, required: ["key"] },
+  { name: "get_project_health", description: "Project health: latest PROD version and age, open release and readiness, overdue tickets, SLA breaches, latest test plan pass rate, open bugs by component, migrations pending.", method: "GET", handler: projectHealthRoute.GET, path: "/api/projects/{key}/health", props: { key: str("Project key") }, required: ["key"] },
+  { name: "list_upcoming_releases", description: "Open (planned, in QA, ready) releases across projects ordered by planned date, plus releases dated in a window (default previous month to three months ahead).", method: "GET", handler: releaseCalendar.GET, path: "/api/releases/calendar", props: { project: str("Optional project key filter"), from: str("Optional ISO datetime window start"), to: str("Optional ISO datetime window end") } },
   { name: "list_wiki_pages", description: "The page tree of a wiki space (titles, slugs, parents, versions; no bodies). Use a project key for a project wiki, or org for the organization-wide space.", method: "GET", handler: wikiPages.GET, path: "/api/wiki/pages", props: { space: str("Project key, e.g. OPS, or org") }, required: ["space"] },
   { name: "get_wiki_page", description: "One wiki page with its markdown body and current version (send that version to update_wiki_page).", method: "GET", handler: wikiPage.GET, path: "/api/wiki/pages/{id}", props: { id: str("Page ID from list_wiki_pages") }, required: ["id"] },
   { name: "create_wiki_page", description: "Create a wiki page (needs wiki.edit). The slug comes from the title.", method: "POST", handler: wikiPages.POST, path: "/api/wiki/pages", props: { space: str("Project key or org"), title: str("Title"), body: str("Markdown. ABC-123 ticket keys become links"), parentId: nstr("Parent page ID in the same space"), kind: oneOf(["PAGE", "FUNCTIONALITY", "RELEASE_NOTES"], "Kind, default PAGE") }, required: ["space", "title"] },

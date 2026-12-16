@@ -94,6 +94,18 @@ const DEFAULT_TEMPLATES: Record<EmailTemplateKey, { subject: string; body: strin
 <p>This code expires in <b>{{expires_minutes}} minutes</b>.</p>
 <p style="color:#64748b;font-size:12px">If you didn't request a reset, ignore this email.</p>`,
   },
+  release_shipped: {
+    subject: "{{project_key}} {{version}} is on PROD",
+    body: `<p>These tickets of yours shipped in <b>{{project_key}} {{version}}</b>:</p>
+<div style="white-space:pre-wrap">{{tickets}}</div>
+<p><a href="{{release_url}}">Open the release</a></p>`,
+  },
+  release_notes: {
+    subject: "Release notes - {{project_key}} {{version}}",
+    body: `<p>Release notes for <b>{{project_key}} {{version}}</b>:</p>
+<div style="white-space:pre-wrap">{{notes}}</div>
+<p><a href="{{release_url}}">Open the release</a></p>`,
+  },
 };
 
 function escapeHtml(s: string): string {
