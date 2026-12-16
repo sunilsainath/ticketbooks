@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { authRoute, parseBody, ok } from "@/lib/api";
 import { forbidden, notFound } from "@/lib/errors";
 import { computeSla, getSlaPolicy } from "@/lib/sla";
+import { linksOf } from "@/lib/tickets/links";
 import { releasesOfTicket } from "@/lib/releases/service";
 import { updateTicket, archiveTicket, canViewTicket } from "@/lib/tickets/service";
 
@@ -26,6 +27,7 @@ export const GET = authRoute(async (_req, user, ctx: Ctx) => {
       },
       labels: { include: { label: true } },
       foundInRelease: { select: { id: true, version: true } },
+      component: { select: { id: true, name: true, wikiPageId: true } },
       watchers: { include: { user: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } } } },
     },
   });
@@ -34,7 +36,7 @@ export const GET = authRoute(async (_req, user, ctx: Ctx) => {
   // Scope check
   if (!(await canViewTicket(user, t.id))) throw forbidden("You do not have access to this ticket");
 
-  const [comments, history, attachments, releases] = await Promise.all([
+  const [comments, history, attachments, releases, links] = await Promise.all([
     db.comment.findMany({
       where: { ticketId: t.id, deletedAt: null },
       include: {
@@ -51,6 +53,7 @@ export const GET = authRoute(async (_req, user, ctx: Ctx) => {
     }),
     db.attachment.findMany({ where: { ticketId: t.id }, include: { uploader: { select: { firstName: true, lastName: true } } }, orderBy: { createdAt: "desc" } }),
     releasesOfTicket(user, t.id),
+    linksOf(user, t.id),
   ]);
 
   const emails = await db.emailEvent.findMany({
@@ -70,6 +73,7 @@ export const GET = authRoute(async (_req, user, ctx: Ctx) => {
       sla: computeSla({ dueDate: t.dueDate, resolveDueAt: t.resolveDueAt, statusCategory: t.status.category }, await getSlaPolicy()),
     },
     comments,
+    links,
     history,
     attachments,
     emails,
@@ -113,6 +117,7 @@ const patchSchema = z.object({
   estimateMinutes: z.number().int().min(0).nullable().optional(),
   labelIds: z.array(z.string()).optional(),
   foundInReleaseId: z.string().nullable().optional(),
+  componentId: z.string().nullable().optional(),
 });
 
 export const PATCH = authRoute(async (req, user, ctx: Ctx) => {
@@ -122,6 +127,7 @@ export const PATCH = authRoute(async (req, user, ctx: Ctx) => {
   const updated = await updateTicket(user, key, {
     ...data,
     assigneeId: data.assigneeId === undefined ? undefined : data.assigneeId || null,
+    componentId: data.componentId === undefined ? undefined : data.componentId || null,
     dueDate: data.dueDate === undefined ? undefined : data.dueDate ? new Date(data.dueDate) : null,
     startDate: data.startDate === undefined ? undefined : data.startDate ? new Date(data.startDate) : null,
   });

@@ -70,18 +70,25 @@ const ticketSel = { select: { id: true, key: true, title: true, deletedAt: true,
 
 /** The PROD-readiness checklist, from live data. Used by the UI, the gate and the deploy call. */
 export async function checklistFor(r: ReleaseRow, viewer: SessionUser): Promise<Checklist> {
-  const [rows, visible, released, points, plan] = await Promise.all([
+  const [rows, visible, released, points, plan, blockers] = await Promise.all([
     db.releaseTicket.findMany({ where: { releaseId: r.id, ticket: { deletedAt: null } }, select: { ticketId: true, ticket: { select: { key: true, status: { select: { category: true } } } } } }),
     db.releaseTicket.findMany({ where: { releaseId: r.id, ticket: scopeOf(viewer) }, select: { ticketId: true } }),
     db.release.findMany({ where: { projectId: r.projectId, status: "RELEASED", id: { not: r.id } }, select: { version: true } }),
     r.testPlanId ? db.testPoint.findMany({ where: { suite: { planId: r.testPlanId }, testCase: { deletedAt: null } }, select: { lastResult: true } }) : Promise.resolve([]),
     r.testPlanId ? db.testPlan.findUnique({ where: { id: r.testPlanId }, select: { key: true } }) : Promise.resolve(null),
+    // open tickets that block a ticket of this release (whether or not the blocker is in the release)
+    db.ticketLink.findMany({
+      where: { type: "BLOCKS", to: { deletedAt: null, releases: { some: { releaseId: r.id } } }, from: { deletedAt: null, status: { category: { not: "DONE" } } } },
+      select: { fromId: true, from: { select: { key: true } }, to: { select: { key: true } } },
+    }),
   ]);
+  const visibleBlockers = new Set((await db.ticket.findMany({ where: { id: { in: blockers.map((b) => b.fromId) }, ...scopeOf(viewer) }, select: { id: true } })).map((t) => t.id));
   const seen = new Set(visible.map((v) => v.ticketId));
   return computeChecklist({
     status: r.status, version: r.version, releasedVersions: released.map((x) => x.version),
     // The checklist covers ALL tickets so the gate stays correct; ones the viewer can't see are only counted.
     tickets: rows.map((x) => ({ key: x.ticket.key, statusCategory: x.ticket.status.category, hidden: !seen.has(x.ticketId) })),
+    blockedBy: blockers.map((b) => ({ key: b.to.key, blocker: b.from.key, hidden: !visibleBlockers.has(b.fromId) })),
     plan: plan ? { key: plan.key, counts: countOutcomes(points) } : null,
     signedOff: Boolean(r.signedOffById),
   });
@@ -250,7 +257,7 @@ export async function addTickets(actor: SessionUser, id: string, keys: string[])
   const r = await findRelease(id);
   if (!OPEN.includes(r.status)) throw conflict(`Release ${r.version} is ${r.status === "RELEASED" ? "released, so its ticket list is locked" : "rolled back. Add the tickets to a newer version"}`);
   const wanted = [...new Set(keys.map((k) => k.toUpperCase()))];
-  const tickets = await db.ticket.findMany({ where: { key: { in: wanted }, deletedAt: null }, select: { key: true, id: true, projectId: true, releases: { where: { release: { status: { not: "ROLLED_BACK" }, id: { not: id } } }, select: { release: { select: { version: true, status: true } } } } } });
+  const tickets = await db.ticket.findMany({ where: { key: { in: wanted }, deletedAt: null }, select: { key: true, id: true, projectId: true, releases: { where: { release: { status: { notIn: ["RELEASED", "ROLLED_BACK"] }, id: { not: id } } }, select: { release: { select: { version: true, status: true } } } } } });
   const missing = wanted.filter((k) => !tickets.some((t) => t.key === k));
   if (missing.length) throw badRequest(`Ticket not found: ${missing.join(", ")}`);
   const foreign = tickets.filter((t) => t.projectId !== r.projectId);

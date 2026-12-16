@@ -165,7 +165,10 @@ export async function createPage(actor: SessionUser, input: z.infer<typeof creat
   return getPage(actor, page.id);
 }
 
-/** Creates the page and its version 1. A slug race on the unique index is retried once with a fresh slug. */
+/**
+ * Creates the page and its version 1. A slug race on a unique index (the (project, slug) one, or the partial
+ * org-wide one, whose target Prisma reports as the index name) is retried with a fresh slug.
+ */
 async function createIn(client: typeof db, actor: SessionUser, d: { projectId: string | null; title: string; body: string; parentId: string | null; kind: string; releaseId?: string }) {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -177,7 +180,8 @@ async function createIn(client: typeof db, actor: SessionUser, d: { projectId: s
         return page;
       });
     } catch (e) {
-      if (attempt === 0 && e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002" && (e.meta?.target as string[] | undefined)?.includes("slug")) continue;
+      const target = String(e instanceof Prisma.PrismaClientKnownRequestError ? JSON.stringify(e.meta?.target ?? "") : "");
+      if (attempt < 4 && e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002" && /slug/i.test(target)) continue;
       throw e;
     }
   }

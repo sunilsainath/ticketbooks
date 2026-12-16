@@ -51,6 +51,8 @@ import * as releaseDeployments from "@/app/api/releases/deployments/route";
 import * as wikiPages from "@/app/api/wiki/pages/route";
 import * as wikiPage from "@/app/api/wiki/pages/[id]/route";
 import * as wikiSearch from "@/app/api/wiki/search/route";
+import * as ticketLinks from "@/app/api/tickets/[key]/links/route";
+import * as components from "@/app/api/projects/[key]/components/route";
 
 type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 type Args = Record<string, unknown>;
@@ -99,6 +101,7 @@ const ticketFields = {
   storyPoints: nint("Story points 0-1000"),
   estimateMinutes: nint("Estimate in minutes"),
   labelIds: strs("Label IDs (replaces the set)"),
+  componentId: nstr("Component ID of the ticket's project (list_components), null = none"),
 };
 
 const TC_KEY = { key: str("Test case key, e.g. OPS-TC-12") };
@@ -166,7 +169,7 @@ export const TOOLS: Tool[] = [
     name: "list_tickets", description: "List/filter tickets visible to you, paginated. Comma-separate multiple IDs.", method: "GET", handler: tickets.GET, path: "/api/tickets",
     props: {
       q: str("Text or ticket key"), projectId: str("Project ID(s), csv"), statusIds: str("Status IDs, csv"), priorityIds: str("Priority IDs, csv"), typeIds: str("Type IDs, csv"),
-      assigneeId: str('"me", "unassigned", or user ID(s) csv'), reporterId: str('"me" or user ID'), labelId: str("Label ID"), sprintId: str('Sprint ID or "none"'),
+      assigneeId: str('"me", "unassigned", or user ID(s) csv'), reporterId: str('"me" or user ID'), labelId: str("Label ID"), componentId: str('Component ID or "none"'), sprintId: str('Sprint ID or "none"'),
       watchedByMe: oneOf(["true"], "Only tickets you watch"), dueWithinDays: int("Due within N days (0-365)"), overdue: oneOf(["true"], "Only overdue"),
       sla: oneOf(["any", "breached", "at_risk", "on_track", "met"], "SLA state"), parentIdNull: oneOf(["true"], "Only top-level (no subtasks)"),
       sort: oneOf(["created_desc", "updated_desc", "due_asc", "priority_asc", "priority_desc", "key_asc"], "Sort order"),
@@ -356,6 +359,19 @@ export const TOOLS: Tool[] = [
   { name: "get_wiki_page", description: "One wiki page with its markdown body and current version (send that version to update_wiki_page).", method: "GET", handler: wikiPage.GET, path: "/api/wiki/pages/{id}", props: { id: str("Page ID from list_wiki_pages") }, required: ["id"] },
   { name: "create_wiki_page", description: "Create a wiki page (needs wiki.edit). The slug comes from the title.", method: "POST", handler: wikiPages.POST, path: "/api/wiki/pages", props: { space: str("Project key or org"), title: str("Title"), body: str("Markdown. ABC-123 ticket keys become links"), parentId: nstr("Parent page ID in the same space"), kind: oneOf(["PAGE", "FUNCTIONALITY", "RELEASE_NOTES"], "Kind, default PAGE") }, required: ["space", "title"] },
   { name: "update_wiki_page", description: "Edit a wiki page (needs wiki.edit). version must be the version you read; if someone saved since, the call fails with 409 and you should re-read the page. Every save is kept as a version.", method: "PATCH", handler: wikiPage.PATCH, path: "/api/wiki/pages/{id}", props: { id: str("Page ID"), version: int("The page version you are editing"), title: str("New title"), body: str("New markdown body (replaces the old one)") }, required: ["id", "version"] },
+  {
+    name: "link_tickets", description: "Link two tickets (needs edit rights on key; the other ticket must be visible to you). type is from the point of view of key, e.g. BLOCKS means key blocks ticketKey. Both tickets get an activity row. A release cannot go to PROD while a ticket in it is blocked by an open ticket.", method: "POST", handler: ticketLinks.POST, path: "/api/tickets/{key}/links",
+    props: { ...KEY, ticketKey: str("The other ticket's key"), type: oneOf(["BLOCKS", "BLOCKED_BY", "RELATES", "DUPLICATES", "DUPLICATED_BY"], "How key relates to ticketKey") }, required: ["key", "ticketKey", "type"],
+  },
+  {
+    name: "unlink_tickets", description: "Remove a link made with link_tickets (same key, ticketKey and type).", method: "DELETE", handler: ticketLinks.DELETE, path: "/api/tickets/{key}/links",
+    props: { ...KEY, ticketKey: str("The other ticket's key"), type: oneOf(["BLOCKS", "BLOCKED_BY", "RELATES", "DUPLICATES", "DUPLICATED_BY"], "How key relates to ticketKey") }, required: ["key", "ticketKey", "type"],
+  },
+  { name: "list_components", description: "A project's components (modules) with open ticket and open bug counts and their wiki page.", method: "GET", handler: components.GET, path: "/api/projects/{key}/components", props: { key: str("Project key, e.g. OPS") }, required: ["key"] },
+  {
+    name: "create_component", description: "Create a component in a project (needs project.manage).", method: "POST", handler: components.POST, path: "/api/projects/{key}/components",
+    props: { key: str("Project key"), name: str("Name (unique in the project)"), description: nstr("Description"), wikiPageId: nstr("Wiki page ID in this project's wiki (list_wiki_pages)") }, required: ["key", "name"],
+  },
   { name: "search_wiki", description: "Search wiki titles and bodies across all spaces; returns matches with a snippet.", method: "GET", handler: wikiSearch.GET, path: "/api/wiki/search", props: { q: str("Search text (2+ characters)") }, required: ["q"] },
 ];
 

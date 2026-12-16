@@ -9,7 +9,8 @@ import { StatusBadge, PriorityBadge, TypeIcon, DueBadge } from "@/components/tic
 import { dueLabel, timeAgo } from "@/lib/utils";
 import { ProjectTags } from "@/components/tickets/project-tags";
 import { ReleasesCard } from "@/components/releases/releases-card";
-import { BookOpen } from "lucide-react";
+import { ProjectComponents } from "@/components/tickets/project-components";
+import { BookOpen, History } from "lucide-react";
 
 type Detail = {
   project: {
@@ -77,7 +78,10 @@ export default function ProjectOverviewPage({ params }: { params: Promise<{ key:
 
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="rounded-xl border bg-card p-4 shadow-sm lg:col-span-2">
-          <h2 className="mb-3 text-sm font-semibold">Recent activity</h2>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Recent activity</h2>
+            <Link href={`/projects/${p.key}/activity`} className="flex items-center gap-1 text-xs font-medium text-primary hover:underline" data-testid="activity-link"><History className="h-3.5 w-3.5" /> Full activity feed</Link>
+          </div>
           {!tickets ? <Skeleton className="h-40" /> : tickets.length === 0 ? (
             <EmptyState title="No tickets in this project yet" />
           ) : (
@@ -138,6 +142,7 @@ export default function ProjectOverviewPage({ params }: { params: Promise<{ key:
             <p className="mb-2 text-xs text-muted-foreground">Functionality, how-tos and release notes for {p.key}.</p>
             <Link href={`/wiki/${p.key}`} className="text-xs font-medium text-primary hover:underline">Open the {p.key} wiki</Link>
           </section>
+          <ProjectComponents projectKey={p.key} projectId={p.id} />
           <ProjectTags projectKey={p.key} />
         </div>
       </div>

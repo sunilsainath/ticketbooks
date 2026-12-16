@@ -32,6 +32,7 @@ export default function CreateTicketModal({ onClose, initialProjectKey }: { onCl
     statusId: "",
     assigneeId: "",
     sprintId: "",
+    componentId: "",
     dueDate: "",
     startDate: "",
     storyPoints: "",
@@ -56,6 +57,14 @@ export default function CreateTicketModal({ onClose, initialProjectKey }: { onCl
     }).catch((e) => setError(e.message));
   }, [initialProjectKey]);
 
+  const [components, setComponents] = useState<{ id: string; name: string }[]>([]);
+  const projectKey = meta?.projects.find((p) => p.id === form.projectId)?.key;
+  useEffect(() => {
+    setForm((f) => ({ ...f, componentId: "" }));
+    setComponents([]);
+    if (projectKey) api<{ components: { id: string; name: string }[] }>(`/api/projects/${projectKey}/components`).then((d) => setComponents(d.components)).catch(() => {});
+  }, [projectKey]);
+
   const projectUsers = useMemo(() => meta?.users ?? [], [meta]);
   const set = (k: keyof typeof form, v: unknown) => setForm((f) => ({ ...f, [k]: v }));
   // Only the chosen project's tags and global ones can go on the ticket
@@ -73,6 +82,7 @@ export default function CreateTicketModal({ onClose, initialProjectKey }: { onCl
           ...form,
           labelIds: form.labelIds.filter((id) => projectLabels.some((l) => l.id === id)),
           assigneeId: form.assigneeId || null,
+          componentId: form.componentId || null,
           sprintId: form.sprintId || null,
           storyPoints: form.storyPoints ? Number(form.storyPoints) : null,
           dueDate: form.dueDate ? new Date(`${form.dueDate}T12:00:00`).toISOString() : null,
@@ -142,6 +152,15 @@ export default function CreateTicketModal({ onClose, initialProjectKey }: { onCl
               {projectUsers.map((u) => <option key={u.id} value={u.id}>{u.firstName} {u.lastName} - {u.email}</option>)}
             </Select>
           </div>
+          {components.length > 0 && (
+            <div>
+              <Label htmlFor="ct-component">Component</Label>
+              <Select id="ct-component" value={form.componentId} onChange={(e) => set("componentId", e.target.value)}>
+                <option value="">None</option>
+                {components.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </div>
+          )}
           <div>
             <Label htmlFor="ct-sprint">Sprint</Label>
             <Select id="ct-sprint" value={form.sprintId} onChange={(e) => set("sprintId", e.target.value)}>

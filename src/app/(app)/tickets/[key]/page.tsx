@@ -22,6 +22,7 @@ import CommentSection from "./comment-section";
 import ActivityTimeline from "./activity-timeline";
 import EmailThread from "./email-thread";
 import TestCasesTab from "./test-cases-tab";
+import LinksSection, { type LinkRow } from "./links-section";
 
 type UserRef = { id: string; firstName: string; lastName: string; email?: string; avatarUrl: string | null };
 type TicketDetail = {
@@ -41,6 +42,7 @@ type TicketDetail = {
   watchers: UserRef[]; isWatching: boolean;
   releases?: { id: string; version: string; status: string; prodDeployedAt: string | null }[];
   foundInRelease?: { id: string; version: string } | null;
+  component?: { id: string; name: string; wikiPageId: string | null } | null;
 };
 type Meta = {
   statuses: { id: string; name: string; category: string }[];
@@ -52,6 +54,7 @@ type Meta = {
 
 type Payload = {
   ticket: TicketDetail;
+  links: LinkRow[];
   comments: unknown[]; history: unknown[]; attachments: AttachmentRow[]; emails: EmailRow[];
   permissions: { canEdit: boolean; canChangeStatus?: boolean; canAssign: boolean; canClaim: boolean; canDelete: boolean };
 };
@@ -281,6 +284,9 @@ export default function TicketPage() {
           {/* Attachments */}
           <Attachments attachments={data.attachments} onUpload={uploadFile} />
 
+          {/* Links */}
+          <LinksSection ticketKey={t.key} links={data.links ?? []} canEdit={p.canEdit} onChange={load} />
+
           {/* Tabs */}
           <section className="rounded-xl border bg-card shadow-sm">
             <div className="flex border-b" role="tablist">
@@ -375,6 +381,8 @@ export default function TicketPage() {
               </MetaRow>
             )}
           </MetaBlock>
+
+          <ComponentBlock projectKey={t.project.key} value={t.component ?? null} canEdit={p.canEdit} onChange={(id) => patch({ componentId: id }, "Component updated")} />
 
           <MetaBlock title="Tags">
             <TagPicker
@@ -487,6 +495,27 @@ function ReleasesBlock({ projectKey, releases, foundIn, canEdit, onChange }: {
           </MetaRow>
         ) : foundIn && <MetaRow label="Found in">{foundIn.version}</MetaRow>}
       </div>
+    </MetaBlock>
+  );
+}
+
+/** The ticket's component (module), picked from the project's components. Hidden when there is nothing to show or pick. */
+function ComponentBlock({ projectKey, value, canEdit, onChange }: { projectKey: string; value: TicketDetail["component"]; canEdit: boolean; onChange: (id: string | null) => void }) {
+  const [options, setOptions] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (!canEdit) return;
+    api<{ components: { id: string; name: string }[] }>(`/api/projects/${projectKey}/components`).then((d) => setOptions(d.components)).catch(() => {});
+  }, [canEdit, projectKey]);
+  if (!value && !options.length) return null;
+  return (
+    <MetaBlock title="Component">
+      {canEdit ? (
+        <Select value={value?.id ?? ""} onChange={(e) => onChange(e.target.value || null)} className="h-7 w-full text-xs" aria-label="Component">
+          <option value="">None</option>
+          {/* the current component is listed at once, before the project's options have loaded */}
+          {(value && !options.some((c) => c.id === value.id) ? [value, ...options] : options).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+      ) : <span className="text-xs">{value?.name}</span>}
     </MetaBlock>
   );
 }

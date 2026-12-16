@@ -1,9 +1,11 @@
 "use client";
 
 import { Avatar } from "@/components/ui/avatar";
-import { fmtDateTime, timeAgo } from "@/lib/utils";
+import Link from "next/link";
+import { fmtDateTime, markdownToPlain, timeAgo } from "@/lib/utils";
 
-type HistoryRow = {
+export type HistoryRow = {
+  ticket?: { key: string; title: string };
   id: string; field: string; oldValue: string | null; newValue: string | null;
   message: string | null; createdAt: string;
   user?: { id: string; firstName: string; lastName: string; avatarUrl: string | null } | null;
@@ -21,6 +23,7 @@ const FIELD_VERBS: Record<string, string> = {
   type: "changed type",
   sprint: "changed sprint",
   labels: "changed tags",
+  component: "changed component",
   comment: "",
   attachment: "added an attachment",
   deleted: "archived the ticket",
@@ -35,6 +38,7 @@ function describe(h: HistoryRow): React.ReactNode {
     case "status":
     case "priority":
     case "sprint":
+    case "component":
       return (
         <>
           {verb}{h.oldValue && <> from <b>{h.oldValue}</b></>} to <b>{h.newValue ?? "-"}</b>
@@ -42,6 +46,10 @@ function describe(h: HistoryRow): React.ReactNode {
       );
     case "description":
       return <>updated the description</>;
+    case "link":
+      return h.newValue
+        ? <>linked: <b>{h.newValue}</b></>
+        : <>removed link: <b>{h.oldValue}</b></>;
     case "subtask":
       return <>added sub-task <b>{h.newValue}</b>{h.message ? <> - {truncate(h.message)}</> : null}</>;
     case "test case":
@@ -50,8 +58,8 @@ function describe(h: HistoryRow): React.ReactNode {
         : <>unlinked test case <b>{h.oldValue}</b></>;
     case "comment":
       return h.newValue === null
-        ? <>deleted a comment{h.oldValue ? ` ("${truncate(h.oldValue)}")` : ""}</>
-        : <>commented: &ldquo;{truncate(h.newValue ?? "")}&rdquo;</>;
+        ? <>deleted a comment{h.oldValue ? ` ("${truncate(markdownToPlain(h.oldValue))}")` : ""}</>
+        : <>commented: &ldquo;{truncate(markdownToPlain(h.newValue ?? ""))}&rdquo;</>;
     default:
       return (
         <>
@@ -66,7 +74,8 @@ function truncate(s: string, n = 80): string {
   return s.length > n ? s.slice(0, n).trimEnd() + "..." : s;
 }
 
-export default function ActivityTimeline({ history }: { history: HistoryRow[] }) {
+/** showKey: each row names its ticket (project feed). scroll: cap the height (ticket page). */
+export default function ActivityTimeline({ history, showKey = false, scroll = true }: { history: HistoryRow[]; showKey?: boolean; scroll?: boolean }) {
   if (!history.length) return <p className="py-8 text-center text-xs text-muted-foreground">No activity recorded yet.</p>;
 
   // group by day
@@ -78,7 +87,7 @@ export default function ActivityTimeline({ history }: { history: HistoryRow[] })
   }
 
   return (
-    <div className="max-h-[520px] space-y-5 overflow-y-auto p-4">
+    <div className={"space-y-5 p-4" + (scroll ? " max-h-[520px] overflow-y-auto" : "")}>
       {groups.map((g) => (
         <div key={g.day}>
           <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{g.day}</p>
@@ -90,6 +99,7 @@ export default function ActivityTimeline({ history }: { history: HistoryRow[] })
                   {h.user && <Avatar user={h.user} size="xs" />}
                   <p className="text-xs leading-relaxed">
                     <b>{h.user ? `${h.user.firstName} ${h.user.lastName}` : "System"}</b> {describe(h)}
+                    {showKey && h.ticket && <> on <Link href={`/tickets/${h.ticket.key}`} className="font-mono font-semibold text-primary hover:underline" title={h.ticket.title}>{h.ticket.key}</Link></>}
                     <span className="ml-1.5 whitespace-nowrap text-[10px] text-muted-foreground" title={fmtDateTime(h.createdAt)}>{timeAgo(h.createdAt)}</span>
                   </p>
                 </div>

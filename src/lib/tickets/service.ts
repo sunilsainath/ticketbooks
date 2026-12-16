@@ -8,8 +8,9 @@ import { APP_URL } from "@/lib/config";
 import { conflict, forbidden, notFound, badRequest } from "@/lib/errors";
 import { can, ticketScopeFor } from "@/lib/rbac";
 import type { SessionUser } from "@/lib/auth/session";
-import { excerpt, fmtDate, stripHtml } from "@/lib/utils";
+import { fmtDate, plainExcerpt, stripHtml } from "@/lib/utils";
 import { assertLabelsForProject, labelChangeMessage } from "@/lib/tickets/labels";
+import { assertComponentForProject } from "@/lib/tickets/components";
 
 type Tx = Prisma.TransactionClient;
 
@@ -86,7 +87,7 @@ export type CreateTicketInput = {
   statusId?: string; priorityId?: string; assigneeId?: string | null;
   dueDate?: Date | null; startDate?: Date | null; storyPoints?: number | null;
   estimateMinutes?: number | null; sprintId?: string | null; parentId?: string | null;
-  labelIds?: string[]; watcherIds?: string[];
+  labelIds?: string[]; watcherIds?: string[]; componentId?: string | null;
 };
 
 export async function createTicket(actor: SessionUser, input: CreateTicketInput): Promise<TicketWithRefs> {
@@ -104,6 +105,7 @@ export async function createTicket(actor: SessionUser, input: CreateTicketInput)
   }
 
   if (input.labelIds?.length) await assertLabelsForProject(project.id, input.labelIds);
+  if (input.componentId) await assertComponentForProject(project.id, input.componentId);
 
   const defaultStatus = await db.status.findFirst({ where: { isDefault: true } });
 
@@ -151,6 +153,7 @@ export async function createTicket(actor: SessionUser, input: CreateTicketInput)
             estimateMinutes: input.estimateMinutes ?? null,
             sprintId: input.sprintId || null,
             parentId: input.parentId || null,
+            componentId: input.componentId || null,
             resolveDueAt,
           },
         });
@@ -221,7 +224,7 @@ export function baseVars(t: TicketWithRefs, actor?: SessionUser | { firstName: s
     reporter_name: t.reporter ? `${t.reporter.firstName} ${t.reporter.lastName}` : "",
     assignee_name: t.assignee ? `${t.assignee.firstName} ${t.assignee.lastName}` : "",
     actor_name: actor ? `${actor.firstName} ${actor.lastName}` : "Someone",
-    description_summary: excerpt(stripHtml(t.description || ""), 200),
+    description_summary: plainExcerpt(t.description || "", 200),
   };
 }
 
@@ -243,6 +246,7 @@ const FIELDS: Record<string, FieldSpec> = {
   priorityId: { field: "priorityId", label: "priority", render: lookupName("priority") },
   assigneeId: { field: "assigneeId", label: "assignee", render: userLookup },
   sprintId: { field: "sprintId", label: "sprint", render: lookupName("sprint") },
+  componentId: { field: "componentId", label: "component", render: async (v) => (typeof v === "string" ? (await db.component.findUnique({ where: { id: v } }))?.name ?? null : "None") },
   dueDate: { field: "dueDate", label: "due date", render: (v) => (v instanceof Date ? fmtDate(v) : v == null ? "None" : String(v)) },
   startDate: { field: "startDate", label: "start date", render: (v) => (v instanceof Date ? fmtDate(v) : v == null ? "None" : String(v)) },
   storyPoints: { field: "storyPoints", label: "story points" },
@@ -266,24 +270,25 @@ async function userLookup(v: unknown): Promise<string | null> {
 export type UpdateTicketPatch = Partial<{
   title: string; description: string; typeId: string; statusId: string; priorityId: string;
   assigneeId: string | null; sprintId: string | null; dueDate: Date | null; startDate: Date | null;
-  storyPoints: number | null; estimateMinutes: number | null; labelIds: string[]; foundInReleaseId: string | null;
+  storyPoints: number | null; estimateMinutes: number | null; labelIds: string[]; foundInReleaseId: string | null; componentId: string | null;
 }>;
+
+/** Who may edit a ticket's fields (and its links): admin, team editors, or the assignee/reporter with edit.assigned. */
+export function canEditTicket(actor: SessionUser, t: { assigneeId: string | null; reporterId: string | null }): boolean {
+  return can(actor, "*") || can(actor, "ticket.edit.team") ||
+    ((t.assigneeId === actor.id || t.reporterId === actor.id) && can(actor, "ticket.edit.assigned"));
+}
 
 export async function updateTicket(actor: SessionUser, key: string, patch: UpdateTicketPatch): Promise<TicketWithRefs> {
   const before = await getTicketOr404(key);
 
   // Permission checks
-  const isAdmin = can(actor, "*");
-  const canEditAny = can(actor, "ticket.edit.team");
-  const involved = before.assigneeId === actor.id || before.reporterId === actor.id;
   const isStatusOnlyChange =
     Object.keys(patch).length === 1 && (patch as Record<string, unknown>).statusId !== undefined;
   const sameTeam = Boolean(actor.teamId && before.project.teamId && actor.teamId === before.project.teamId);
   // Allow: admin, or manager (edit.team), or involved employee (edit.assigned), or team-member moving status on board
   const canEdit =
-    isAdmin ||
-    canEditAny ||
-    (involved && can(actor, "ticket.edit.assigned")) ||
+    canEditTicket(actor, before) ||
     (isStatusOnlyChange && sameTeam && can(actor, "ticket.edit.assigned"));
   if (!canEdit) {
     throw forbidden();
@@ -326,6 +331,7 @@ export async function updateTicket(actor: SessionUser, key: string, patch: Updat
     const s = await db.sprint.findUnique({ where: { id: String(data.sprintId) } });
     if (!s) throw badRequest("Invalid sprint");
   }
+  if (data.componentId) await assertComponentForProject(before.projectId, String(data.componentId));
   if (data.foundInReleaseId) {
     const rel = await db.release.findFirst({ where: { id: String(data.foundInReleaseId), projectId: before.projectId, status: "RELEASED" } });
     if (!rel) throw badRequest("Found-in version must be a released version of this project");
@@ -549,21 +555,21 @@ export async function addComment(actor: SessionUser, key: string, body: string, 
 
   const comment = await db.comment.create({ data: { ticketId: ticket.id, authorId: actor.id, body, parentId: parentId || null } });
   await db.ticket.update({ where: { id: ticket.id }, data: { updatedAt: new Date() } });
-  await recordHistory(db, { ticketId: ticket.id, userId: actor.id, field: "comment", newValue: excerpt(stripHtml(body), 120), message: "Comment added" });
+  await recordHistory(db, { ticketId: ticket.id, userId: actor.id, field: "comment", newValue: plainExcerpt(body, 120), message: "Comment added" });
 
   const allUsers = await db.user.findMany({ where: { status: { not: "DISABLED" } }, select: { id: true, firstName: true, lastName: true, email: true } });
   const mentioned = extractMentions(body, allUsers);
   const stakeholders = (await stakeholderIds(ticket.id)).filter((id) => id !== comment.authorId);
 
-  await notify({ userIds: stakeholders, actorId: actor.id, type: "COMMENT_ADDED", title: `New comment on ${ticket.key}`, body: `${actor.firstName} commented: ${excerpt(stripHtml(body), 100)}`, ticketId: ticket.id });
-  const cEmail = await renderEmail("comment_added", { ...baseVars(ticket, actor), comment_body: excerpt(stripHtml(body), 300) });
+  await notify({ userIds: stakeholders, actorId: actor.id, type: "COMMENT_ADDED", title: `New comment on ${ticket.key}`, body: `${actor.firstName} commented: ${plainExcerpt(body, 100)}`, ticketId: ticket.id });
+  const cEmail = await renderEmail("comment_added", { ...baseVars(ticket, actor), comment_body: plainExcerpt(body, 300) });
   for (const uid of stakeholders) {
     const u = allUsers.find((x) => x.id === uid);
     if (u) await queueEmail({ to: u.email, templateKey: "comment_added", ...cEmail, ticketId: ticket.id });
   }
   const mentionTargets = mentioned.filter((id) => id !== actor.id && !stakeholders.includes(id));
   await notify({ userIds: mentionTargets, actorId: actor.id, type: "MENTION", title: `You were mentioned on ${ticket.key}`, body: `${actor.firstName} mentioned you in a comment`, ticketId: ticket.id });
-  const mEmail = await renderEmail("mention", { ...baseVars(ticket, actor), comment_body: excerpt(stripHtml(body), 300) });
+  const mEmail = await renderEmail("mention", { ...baseVars(ticket, actor), comment_body: plainExcerpt(body, 300) });
   for (const uid of mentioned) {
     const u = allUsers.find((x) => x.id === uid);
     if (u) await queueEmail({ to: u.email, templateKey: "mention", ...mEmail, ticketId: ticket.id });

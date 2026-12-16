@@ -24,6 +24,7 @@ const listSchema = z.object({
   assigneeId: z.string().optional(), // "me" | "unassigned" | userId | csv
   reporterId: z.string().optional(),
   labelId: z.string().optional(),
+  componentId: z.string().optional(), // "none" = tickets without a component
   sprintId: z.string().optional(),
   dueWithinDays: z.coerce.number().int().min(0).max(365).optional(),
   overdue: z.string().optional(),
@@ -63,6 +64,7 @@ async function listTickets(url: URL, user: SessionUser) {
   if (params.priorityIds) and.push({ priorityId: { in: params.priorityIds.split(",") } });
   if (params.typeIds) and.push({ typeId: { in: params.typeIds.split(",") } });
   if (params.labelId) and.push({ labels: { some: { labelId: params.labelId } } });
+  if (params.componentId) and.push(params.componentId === "none" ? { componentId: null } : { componentId: params.componentId });
   if (params.sprintId) and.push(params.sprintId === "none" ? { sprintId: null } : { sprintId: params.sprintId });
   if (params.reporterId === "me") and.push({ reporterId: user.id });
   else if (params.reporterId) and.push({ reporterId: params.reporterId });
@@ -146,6 +148,7 @@ const createSchema = z.object({
   sprintId: z.string().nullable().optional(),
   parentId: z.string().nullable().optional(),
   labelIds: z.array(z.string()).optional(),
+  componentId: z.string().nullable().optional(),
   watcherIds: z.array(z.string()).optional(),
 });
 
@@ -164,6 +167,7 @@ export const POST = authRoute(async (req, user) => {
     assigneeId: data.assigneeId || null,
     parentId: data.parentId || null,
     sprintId: data.sprintId || null,
+    componentId: data.componentId || null,
   });
   return ok(ticket, { status: 201 });
 });

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { authRoute, parseBody, ok } from "@/lib/api";
 import { forbidden, notFound } from "@/lib/errors";
 import { recordHistory } from "@/lib/history";
-import { stripHtml, excerpt } from "@/lib/utils";
+import { plainExcerpt } from "@/lib/utils";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -15,7 +15,7 @@ export const PATCH = authRoute(async (req, user, ctx: Ctx) => {
   if (comment.authorId !== user.id && !user.permissions.includes("*")) throw forbidden("You can only edit your own comments");
 
   const updated = await db.comment.update({ where: { id }, data: { body: data.body, editedAt: new Date() } });
-  await recordHistory(db, { ticketId: comment.ticketId, userId: user.id, field: "comment", oldValue: excerpt(stripHtml(comment.body), 80), newValue: excerpt(stripHtml(data.body), 80), message: "Comment edited" });
+  await recordHistory(db, { ticketId: comment.ticketId, userId: user.id, field: "comment", oldValue: plainExcerpt(comment.body, 80), newValue: plainExcerpt(data.body, 80), message: "Comment edited" });
   void comment.ticket.key;
   return ok(updated);
 });
@@ -30,7 +30,7 @@ export const DELETE = authRoute(async (_req, user, ctx: Ctx) => {
   // Soft-delete preserves audit trail
   await db.$transaction(async (tx) => {
     await tx.comment.update({ where: { id }, data: { deletedAt: new Date() } });
-    await recordHistory(tx, { ticketId: comment.ticketId, userId: user.id, field: "comment", oldValue: excerpt(stripHtml(comment.body), 80), newValue: null, message: "Comment deleted" });
+    await recordHistory(tx, { ticketId: comment.ticketId, userId: user.id, field: "comment", oldValue: plainExcerpt(comment.body, 80), newValue: null, message: "Comment deleted" });
   });
   return ok({ success: true });
 });

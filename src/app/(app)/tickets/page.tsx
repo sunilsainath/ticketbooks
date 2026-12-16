@@ -55,6 +55,7 @@ function TicketsInner() {
   // filters
   const [q, setQ] = useState(params.get("q") ?? "");
   const projectId = params.get("projectId") ?? "";
+  const componentId = params.get("componentId") ?? ""; // set by links from the project page
   const statusIds = params.get("statusIds") ?? "";
   const priorityIds = params.get("priorityIds") ?? "";
   const assigneeId = params.get("assigneeId") ?? "";
@@ -78,6 +79,7 @@ function TicketsInner() {
     const sp = new URLSearchParams();
     if (q.trim()) sp.set("q", q.trim());
     if (projectId) sp.set("projectId", projectId);
+    if (componentId) sp.set("componentId", componentId);
     if (statusIds) sp.set("statusIds", statusIds);
     if (priorityIds) sp.set("priorityIds", priorityIds);
     if (assigneeId) sp.set("assigneeId", assigneeId);
@@ -96,7 +98,7 @@ function TicketsInner() {
       toast({ title: e instanceof ApiError ? e.message : "Failed to load tickets", variant: "error" });
       setRows([]);
     }
-  }, [q, projectId, statusIds, priorityIds, assigneeId, overdue, sla, sort, page, toast]);
+  }, [q, projectId, componentId, statusIds, priorityIds, assigneeId, overdue, sla, sort, page, toast]);
 
   useEffect(() => {
     void fetchRows();

@@ -72,3 +72,28 @@ export function excerpt(text: string, len = 140): string {
   if (text.length <= len) return text;
   return text.slice(0, len).trimEnd() + "...";
 }
+
+/** Markdown (or HTML) to one line of plain text for excerpts: no #, *, backticks, list markers or link syntax. */
+export function markdownToPlain(src: string): string {
+  return (src ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/^\s*(```|~~~).*$/gm, " ")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s{0,3}>\s?/gm, "")
+    .replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/gm, "")
+    .replace(/^\s*([-*_]\s*){3,}$/gm, " ")
+    .replace(/(\*\*|__)(?=\S)([^\n]*?\S)\1/g, "$2")
+    .replace(/\*(?=\S)([^*\n]*?\S)\*/g, "$1")
+    .replace(/(^|\W)_(?=\S)([^_\n]*?\S)_(?=\W|$)/g, "$1$2")
+    .replace(/~~(?=\S)([^\n]*?\S)~~/g, "$1")
+    .replace(/`+([^`\n]*)`+/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Excerpt of markdown/HTML text as plain text. */
+export function plainExcerpt(src: string, len = 140): string {
+  return excerpt(markdownToPlain(src), len);
+}
