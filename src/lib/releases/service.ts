@@ -12,7 +12,7 @@ const scopeOf = (u: SessionUser) => ({ deletedAt: null, ...ticketScopeFor(u) });
 const userRef = { select: { id: true, firstName: true, lastName: true, avatarUrl: true } } as const;
 const OPEN = ["PLANNED", "IN_QA", "READY"];
 
-export const releasePerms = (u: SessionUser) => ({ manage: can(u, "release.manage"), deployProd: can(u, "release.deploy_prod"), project: can(u, "project.manage") });
+export const releasePerms = (u: SessionUser) => ({ manage: can(u, "release.manage"), deployProd: can(u, "release.deploy_prod"), project: can(u, "project.manage"), wiki: can(u, "wiki.edit") });
 function need(u: SessionUser, perm: "release.manage" | "release.deploy_prod") {
   if (!can(u, perm)) throw forbidden(perm === "release.manage" ? "You need the release.manage permission" : "You need the release.deploy_prod permission");
 }
@@ -143,12 +143,13 @@ const compareDesc = (a: string, b: string) => { const x = parseSemver(a)!, y = p
 
 export async function getRelease(actor: SessionUser, id: string) {
   const r = await findRelease(id);
-  const [checklist, tickets, deployments, plan, total] = await Promise.all([
+  const [checklist, tickets, deployments, plan, total, wiki] = await Promise.all([
     checklistFor(r, actor),
     db.releaseTicket.findMany({ where: { releaseId: id, ticket: scopeOf(actor) }, include: { ticket: ticketSel }, orderBy: { addedAt: "asc" } }),
     db.deployment.findMany({ where: { releaseId: id }, orderBy: { deployedAt: "desc" } }),
     r.testPlanId ? db.testPlan.findUnique({ where: { id: r.testPlanId }, select: { id: true, key: true, name: true } }) : Promise.resolve(null),
     db.releaseTicket.count({ where: { releaseId: id, ticket: { deletedAt: null } } }),
+    db.wikiPage.findFirst({ where: { releaseId: id, deletedAt: null }, select: { id: true, slug: true, title: true } }),
   ]);
   const status = await syncStatus(r, checklist);
   const userIds = [...new Set([r.signedOffById, r.migrationRunById, r.createdById, ...deployments.map((d) => d.deployedById)].filter((x): x is string => Boolean(x)))];
@@ -161,6 +162,7 @@ export async function getRelease(actor: SessionUser, id: string) {
     },
     tickets: tickets.map((x) => ({ ...x.ticket, addedAt: x.addedAt, shippedTitle: x.shippedTitle, shippedStatus: x.shippedStatus })),
     hiddenTicketCount: Math.max(0, total - tickets.length),
+    wikiPage: wiki ? { ...wiki, space: r.project.key } : null,
     deployments: deployments.map((d) => ({ ...d, deployedBy: by(d.deployedById) })),
     checklist,
     permissions: releasePerms(actor),

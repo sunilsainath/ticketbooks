@@ -386,6 +386,8 @@ export default function TicketPage() {
 
           <ReleasesBlock projectKey={t.project.key} releases={t.releases ?? []} foundIn={t.foundInRelease ?? null} canEdit={p.canEdit} onChange={(id) => patch({ foundInReleaseId: id }, "Found-in version updated")} />
 
+          <WikiRefsBlock ticketKey={t.key} />
+
           <MetaBlock title="Details">
             <MetaRow label="Created"><span title={fmtDateTime(t.createdAt)}>{timeAgo(t.createdAt)}</span></MetaRow>
             <MetaRow label="Updated">{timeAgo(t.updatedAt)}</MetaRow>
@@ -485,6 +487,20 @@ function ReleasesBlock({ projectKey, releases, foundIn, canEdit, onChange }: {
           </MetaRow>
         ) : foundIn && <MetaRow label="Found in">{foundIn.version}</MetaRow>}
       </div>
+    </MetaBlock>
+  );
+}
+
+/** Wiki pages that mention this ticket's key. Hidden when there are none. */
+function WikiRefsBlock({ ticketKey }: { ticketKey: string }) {
+  const [pages, setPages] = useState<{ id: string; slug: string; title: string; space: string }[]>([]);
+  useEffect(() => { api<{ pages: typeof pages }>(`/api/tickets/${ticketKey}/wiki`).then((d) => setPages(d.pages)).catch(() => setPages([])); }, [ticketKey]);
+  if (!pages.length) return null;
+  return (
+    <MetaBlock title="Referenced in wiki">
+      <ul className="space-y-1 text-sm" data-testid="ticket-wiki-refs">
+        {pages.map((p) => <li key={p.id}><Link href={`/wiki/${p.space}/${p.slug}`} className="text-primary hover:underline">{p.title}</Link> <span className="text-[11px] text-muted-foreground">{p.space === "org" ? "Organization" : p.space}</span></li>)}
+      </ul>
     </MetaBlock>
   );
 }

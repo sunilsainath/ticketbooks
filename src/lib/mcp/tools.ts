@@ -48,6 +48,9 @@ import * as release from "@/app/api/releases/[id]/route";
 import * as releaseTickets from "@/app/api/releases/[id]/tickets/route";
 import * as releaseGate from "@/app/api/releases/gate/route";
 import * as releaseDeployments from "@/app/api/releases/deployments/route";
+import * as wikiPages from "@/app/api/wiki/pages/route";
+import * as wikiPage from "@/app/api/wiki/pages/[id]/route";
+import * as wikiSearch from "@/app/api/wiki/search/route";
 
 type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 type Args = Record<string, unknown>;
@@ -349,6 +352,11 @@ export const TOOLS: Tool[] = [
     required: ["project", "version", "environment"],
   },
   { name: "get_release_gate", description: "Is a version ready for PROD? Returns the checklist; the HTTP status inside is 409 when it is not ready.", method: "GET", handler: releaseGate.GET, path: "/api/releases/gate", props: { project: str("Project key"), version: str("e.g. 1.4.0") }, required: ["project", "version"] },
+  { name: "list_wiki_pages", description: "The page tree of a wiki space (titles, slugs, parents, versions; no bodies). Use a project key for a project wiki, or org for the organization-wide space.", method: "GET", handler: wikiPages.GET, path: "/api/wiki/pages", props: { space: str("Project key, e.g. OPS, or org") }, required: ["space"] },
+  { name: "get_wiki_page", description: "One wiki page with its markdown body and current version (send that version to update_wiki_page).", method: "GET", handler: wikiPage.GET, path: "/api/wiki/pages/{id}", props: { id: str("Page ID from list_wiki_pages") }, required: ["id"] },
+  { name: "create_wiki_page", description: "Create a wiki page (needs wiki.edit). The slug comes from the title.", method: "POST", handler: wikiPages.POST, path: "/api/wiki/pages", props: { space: str("Project key or org"), title: str("Title"), body: str("Markdown. ABC-123 ticket keys become links"), parentId: nstr("Parent page ID in the same space"), kind: oneOf(["PAGE", "FUNCTIONALITY", "RELEASE_NOTES"], "Kind, default PAGE") }, required: ["space", "title"] },
+  { name: "update_wiki_page", description: "Edit a wiki page (needs wiki.edit). version must be the version you read; if someone saved since, the call fails with 409 and you should re-read the page. Every save is kept as a version.", method: "PATCH", handler: wikiPage.PATCH, path: "/api/wiki/pages/{id}", props: { id: str("Page ID"), version: int("The page version you are editing"), title: str("New title"), body: str("New markdown body (replaces the old one)") }, required: ["id", "version"] },
+  { name: "search_wiki", description: "Search wiki titles and bodies across all spaces; returns matches with a snippet.", method: "GET", handler: wikiSearch.GET, path: "/api/wiki/search", props: { q: str("Search text (2+ characters)") }, required: ["q"] },
 ];
 
 const byName = new Map(TOOLS.map((t) => [t.name, t]));

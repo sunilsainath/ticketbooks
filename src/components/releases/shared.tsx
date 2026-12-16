@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils";
 import type { Checklist } from "@/lib/releases/rules";
 
-export type ReleasePerms = { manage: boolean; deployProd: boolean; project: boolean };
+export type ReleasePerms = { manage: boolean; deployProd: boolean; project: boolean; wiki?: boolean };
 export type ReleaseRow = {
   id: string; version: string; name: string | null; status: string; plannedDate: string | null; releasedAt: string | null;
   hasMigration: boolean; migrationRunAt: string | null; signedOffById: string | null;

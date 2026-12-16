@@ -25,6 +25,7 @@ type Detail = {
   tickets: { id: string; key: string; title: string; type: { name: string }; status: { name: string; color: string; category: string }; shippedTitle: string | null }[];
   deployments: { id: string; environment: string; status: string; commitSha: string | null; source: string; notes: string | null; deployedAt: string; deployedBy: Person }[];
   hiddenTicketCount: number;
+  wikiPage: { id: string; slug: string; title: string; space: string } | null;
   checklist: Checklist;
   permissions: ReleasePerms;
 };
@@ -87,6 +88,7 @@ export default function ReleasePage({ params }: { params: Promise<{ key: string;
     await api("/api/releases/deployments", { method: "POST", json: { project: PK, version: r.version, environment: deploy, status: deployForm.status, commitSha: deployForm.commitSha.trim() || undefined, notes: deployForm.notes.trim() || undefined } });
     setDeploy(null);
   }, `${deploy} deployment recorded`);
+  const publish = () => act(async () => { await api(`${base}/wiki`, { method: "POST" }); }, data.wikiPage ? "Wiki page updated" : "Published to the wiki");
   const saveNotes = () => act(async () => { await api(base, { method: "PATCH", json: { notes } }); setNotes(null); setPreview(false); }, "Release notes saved");
 
   const prodBlocked = !checklist.ready && r.status !== "RELEASED";
@@ -152,6 +154,8 @@ export default function ReleasePage({ params }: { params: Promise<{ key: string;
           <section className="rounded-xl border bg-card p-4 shadow-sm">
             <div className="mb-3 flex items-center gap-2">
               <h2 className="flex-1 text-sm font-semibold">Release notes</h2>
+              {data.wikiPage && notes === null && <Link href={`/wiki/${data.wikiPage.space}/${data.wikiPage.slug}`} className="text-xs font-medium text-primary hover:underline" data-testid="release-wiki-link">View in wiki</Link>}
+              {perm.manage && perm.wiki && notes === null && <Button size="sm" variant="outline" onClick={() => void publish()} data-testid="publish-wiki">{data.wikiPage ? "Update wiki page" : "Publish to wiki"}</Button>}
               {perm.manage && notes === null && <Button size="sm" variant="outline" onClick={() => { setNotes(r.notes); setPreview(false); }}>Edit</Button>}
               {notes !== null && (
                 <>

@@ -9,6 +9,7 @@ import { StatusBadge, PriorityBadge, TypeIcon, DueBadge } from "@/components/tic
 import { dueLabel, timeAgo } from "@/lib/utils";
 import { ProjectTags } from "@/components/tickets/project-tags";
 import { ReleasesCard } from "@/components/releases/releases-card";
+import { BookOpen } from "lucide-react";
 
 type Detail = {
   project: {
@@ -132,6 +133,11 @@ export default function ProjectOverviewPage({ params }: { params: Promise<{ key:
           )}
 
           <ReleasesCard projectKey={p.key} />
+          <section className="rounded-xl border bg-card p-4 shadow-sm" data-testid="wiki-card">
+            <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><BookOpen className="h-4 w-4" /> Wiki</h2>
+            <p className="mb-2 text-xs text-muted-foreground">Functionality, how-tos and release notes for {p.key}.</p>
+            <Link href={`/wiki/${p.key}`} className="text-xs font-medium text-primary hover:underline">Open the {p.key} wiki</Link>
+          </section>
           <ProjectTags projectKey={p.key} />
         </div>
       </div>
