@@ -164,7 +164,7 @@ Skipped on purpose: time tracking and worklogs (`estimateMinutes` already exists
 
 1. **Deploys come from git pushes**: Vercel builds whatever is pushed. Database migrations are still run by hand. (This comes from the user's notes. The repo agrees: `.github/workflows` has only `sla-cron.yml`, and there is no deploy workflow.)
 2. **Two environments, one branch each: QA and PROD.** Each project stores its branch names, `qaBranch` and `prodBranch`. `Deployment.environment` is `QA | PROD`. DEV and UAT are dropped.
-3. **Admins decide who may release.** This uses the existing roles screen: the new `release.manage` and `release.deploy_prod` permissions are given to roles by an admin. There is no hard-coded "lead only" rule.
+3. **Admins decide who may release.** A super admin sets this in Settings > Roles (added later; there was no role editor before): the new `release.manage` and `release.deploy_prod` permissions are given to roles by an admin. There is no hard-coded "lead only" rule.
 4. **A failed or unrun test plan blocks PROD.** It is a hard gate, not a warning.
 5. **Versioning: strict semver `MAJOR.MINOR.PATCH`** (`1.4.0`). It sorts without ambiguity, a hotfix is a patch bump, and it matches git tags (`v1.4.0`). Free text like `2026.12-R1` can't be ordered reliably, and ordering is what "version-wise" depends on.
 

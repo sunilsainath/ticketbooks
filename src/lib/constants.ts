@@ -8,6 +8,7 @@ export const PERMISSION_CATALOG: { key: string; label: string; description: stri
   { key: "user.view", label: "View users", description: "View user directory" },
   { key: "team.manage", label: "Manage teams", description: "Create/edit teams and membership" },
   { key: "team.view", label: "View teams", description: "View team pages" },
+  { key: "team.view.self", label: "View own team", description: "See the users and team directory for their own team" },
   { key: "project.manage", label: "Manage projects", description: "Create/edit projects, workflows, types" },
   { key: "project.view", label: "View projects", description: "Browse projects" },
   { key: "ticket.create", label: "Create tickets", description: "Create tickets in permitted projects" },

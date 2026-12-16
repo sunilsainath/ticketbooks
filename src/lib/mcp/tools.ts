@@ -57,6 +57,24 @@ import * as ticketCommits from "@/app/api/tickets/[key]/commits/route";
 import * as releaseReportRoute from "@/app/api/projects/[key]/release-report/route";
 import * as projectHealthRoute from "@/app/api/projects/[key]/health/route";
 import * as releaseCalendar from "@/app/api/releases/calendar/route";
+import * as roleById from "@/app/api/roles/[id]/route";
+import * as projectLabels from "@/app/api/projects/[key]/labels/route";
+import * as labelById from "@/app/api/labels/[id]/route";
+import * as componentById from "@/app/api/components/[id]/route";
+import * as projectActivity from "@/app/api/projects/[key]/activity/route";
+import * as projectShipped from "@/app/api/projects/[key]/shipped/route";
+import * as releaseSignoff from "@/app/api/releases/[id]/signoff/route";
+import * as releaseMigration from "@/app/api/releases/[id]/migration/route";
+import * as releaseRollback from "@/app/api/releases/[id]/rollback/route";
+import * as releaseEmailNotes from "@/app/api/releases/[id]/email-notes/route";
+import * as releaseWiki from "@/app/api/releases/[id]/wiki/route";
+import * as releaseSuggestions from "@/app/api/releases/[id]/suggestions/route";
+import * as wikiMove from "@/app/api/wiki/pages/[id]/move/route";
+import * as wikiRestore from "@/app/api/wiki/pages/[id]/restore/route";
+import * as wikiVersions from "@/app/api/wiki/pages/[id]/versions/route";
+import * as wikiVersion from "@/app/api/wiki/pages/[id]/versions/[n]/route";
+import * as wikiSpaces from "@/app/api/wiki/spaces/route";
+import * as ticketWiki from "@/app/api/tickets/[key]/wiki/route";
 
 type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 type Args = Record<string, unknown>;
@@ -380,18 +398,75 @@ export const TOOLS: Tool[] = [
     name: "create_component", description: "Create a component in a project (needs project.manage).", method: "POST", handler: components.POST, path: "/api/projects/{key}/components",
     props: { key: str("Project key"), name: str("Name (unique in the project)"), description: nstr("Description"), wikiPageId: nstr("Wiki page ID in this project's wiki (list_wiki_pages)") }, required: ["key", "name"],
   },
+  { name: "update_role_permissions", description: "Replace a role's permissions (super admin only). permissions is the full new list of keys from list_roles' catalog, e.g. add release.manage and release.deploy_prod to let a role run releases.", method: "PATCH", handler: roleById.PATCH, path: "/api/roles/{id}", props: { id: str("Role ID from list_roles"), permissions: strs("Every permission key the role should have (replaces the set)") }, required: ["id", "permissions"] },
+  { name: "list_project_tags", description: "Tags (labels) usable in a project: its own plus global ones, and whether you may create or manage them.", method: "GET", handler: projectLabels.GET, path: "/api/projects/{key}/labels", props: { key: str("Project key") }, required: ["key"] },
+  { name: "create_tag", description: "Create a tag in a project (needs ticket edit rights). Names are unique per project, case-insensitive.", method: "POST", handler: projectLabels.POST, path: "/api/projects/{key}/labels", props: { key: str("Project key"), name: str("Tag name, 1-40 chars"), color: str("Hex color like #2563eb") }, required: ["key", "name"] },
+  { name: "update_tag", description: "Rename or recolor a tag (needs project.manage).", method: "PATCH", handler: labelById.PATCH, path: "/api/labels/{id}", props: { id: str("Tag ID"), name: str("New name"), color: str("Hex color like #2563eb") }, required: ["id"] },
+  { name: "delete_tag", description: "Delete a tag and remove it from every ticket (needs project.manage).", method: "DELETE", handler: labelById.DELETE, path: "/api/labels/{id}", props: { id: str("Tag ID") }, required: ["id"] },
+  { name: "update_component", description: "Rename a component, change its description or wiki page (needs project.manage).", method: "PATCH", handler: componentById.PATCH, path: "/api/components/{id}", props: { id: str("Component ID from list_components"), name: str("Name"), description: nstr("Description"), wikiPageId: nstr("Wiki page ID in the project's wiki") }, required: ["id"] },
+  { name: "delete_component", description: "Delete a component; its tickets are left without one (needs project.manage).", method: "DELETE", handler: componentById.DELETE, path: "/api/components/{id}", props: { id: str("Component ID") }, required: ["id"] },
+  { name: "get_project_activity", description: "Project-wide activity feed: who changed what on which ticket, newest first. Pass nextCursor back as cursor for more.", method: "GET", handler: projectActivity.GET, path: "/api/projects/{key}/activity", props: { key: str("Project key"), userId: str("Only this user's changes"), field: str("Only this field, e.g. status, labels, release, commit"), from: str("ISO datetime"), to: str("ISO datetime"), limit: int("1-100, default 30"), cursor: str("From the previous page") }, required: ["key"] },
+  { name: "list_shipped_tickets", description: "What's on PROD for a project: every ticket shipped in a released version, newest first, with the version.", method: "GET", handler: projectShipped.GET, path: "/api/projects/{key}/shipped", props: { key: str("Project key"), q: str("Search key or title") }, required: ["key"] },
+  { name: "update_release", description: "Edit a release's name, planned date, notes, test plan or migration flag, or move it to IN_QA (needs release.manage). Changing the test plan clears the sign-off.", method: "PATCH", handler: release.PATCH, path: "/api/releases/{id}", props: { id: str("Release ID from list_releases"), name: nstr("Name"), plannedDate: nstr(DATE), notes: str("Release notes, markdown"), testPlanId: nstr("Test plan ID"), hasMigration: bool("A manual DB migration is needed"), status: oneOf(["IN_QA"], "Move to IN_QA") }, required: ["id"] },
+  { name: "delete_release", description: "Delete a planned release that has no deployments (needs release.manage). Its tickets are freed.", method: "DELETE", handler: release.DELETE, path: "/api/releases/{id}", props: { id: str("Release ID from list_releases") }, required: ["id"] },
+  { name: "sign_off_release", description: "Sign off a release for PROD (needs release.deploy_prod). Changing its tickets or test plan later clears this.", method: "POST", handler: releaseSignoff.POST, path: "/api/releases/{id}/signoff", props: { id: str("Release ID from list_releases") }, required: ["id"] },
+  { name: "remove_release_signoff", description: "Withdraw the PROD sign-off of a release (needs release.deploy_prod).", method: "DELETE", handler: releaseSignoff.DELETE, path: "/api/releases/{id}/signoff", props: { id: str("Release ID from list_releases") }, required: ["id"] },
+  { name: "mark_migration_done", description: "Record that a released version's manual DB migration has run on PROD (needs release.deploy_prod).", method: "POST", handler: releaseMigration.POST, path: "/api/releases/{id}/migration", props: { id: str("Release ID from list_releases") }, required: ["id"] },
+  { name: "rollback_release", description: "Mark a released version as rolled back on PROD (needs release.deploy_prod). The previous version becomes the PROD version again.", method: "POST", handler: releaseRollback.POST, path: "/api/releases/{id}/rollback", props: { id: str("Release ID from list_releases"), notes: str("Why it was rolled back") }, required: ["id"] },
+  { name: "email_release_notes", description: "Email a release's notes to the project team and ticket watchers (needs release.manage).", method: "POST", handler: releaseEmailNotes.POST, path: "/api/releases/{id}/email-notes", props: { id: str("Release ID from list_releases") }, required: ["id"] },
+  { name: "publish_release_notes_to_wiki", description: "Publish (or republish as a new version) a release's notes as a wiki page (needs wiki.edit).", method: "POST", handler: releaseWiki.POST, path: "/api/releases/{id}/wiki", props: { id: str("Release ID from list_releases") }, required: ["id"] },
+  { name: "suggest_release_tickets", description: "Tickets with commits on the QA or PROD branch since the last PROD release that are in no release yet: candidates for add_tickets_to_release.", method: "GET", handler: releaseSuggestions.GET, path: "/api/releases/{id}/suggestions", props: { id: str("Release ID from list_releases") }, required: ["id"] },
+  { name: "list_wiki_spaces", description: "Wiki spaces you can see: org plus one per project, with page counts.", method: "GET", handler: wikiSpaces.GET, path: "/api/wiki/spaces" },
+  { name: "list_ticket_wiki_pages", description: "Wiki pages that mention a ticket key.", method: "GET", handler: ticketWiki.GET, path: "/api/tickets/{key}/wiki", props: KEY, required: ["key"] },
+  { name: "move_wiki_page", description: "Move a wiki page under another page in the same space, or to the top with parentId null (needs wiki.edit).", method: "POST", handler: wikiMove.POST, path: "/api/wiki/pages/{id}/move", props: { id: str("Page ID"), parentId: nstr("New parent page ID, null = top level") }, required: ["id", "parentId"] },
+  { name: "list_wiki_page_versions", description: "Every saved version of a wiki page: number, author, time, title.", method: "GET", handler: wikiVersions.GET, path: "/api/wiki/pages/{id}/versions", props: { id: str("Page ID") }, required: ["id"] },
+  { name: "get_wiki_page_version", description: "The title and body of one saved version of a wiki page.", method: "GET", handler: wikiVersion.GET, path: "/api/wiki/pages/{id}/versions/{n}", props: { id: str("Page ID"), n: int("Version number") }, required: ["id", "n"] },
+  { name: "restore_wiki_page_version", description: "Restore an old version of a wiki page as a new version (needs wiki.edit). version is the current version you read; restoreVersion is the one to bring back.", method: "POST", handler: wikiRestore.POST, path: "/api/wiki/pages/{id}/restore", props: { id: str("Page ID"), version: int("Current version"), restoreVersion: int("Version to restore") }, required: ["id", "version", "restoreVersion"] },
+  { name: "delete_wiki_page", description: "Delete a wiki page that has no child pages (needs wiki.edit).", method: "DELETE", handler: wikiPage.DELETE, path: "/api/wiki/pages/{id}", props: { id: str("Page ID") }, required: ["id"] },
   { name: "search_wiki", description: "Search wiki titles and bodies across all spaces; returns matches with a snippet.", method: "GET", handler: wikiSearch.GET, path: "/api/wiki/search", props: { q: str("Search text (2+ characters)") }, required: ["q"] },
 ];
+
+/**
+ * Tools whose effect can't be undone from the app. Without confirm: true they do nothing and return this warning,
+ * so the assistant has to ask the person first. Enforced here, not left to the client's destructiveHint.
+ */
+const v = (a: Args, k: string) => (a[k] === undefined || a[k] === null || a[k] === "" ? "?" : String(a[k]));
+export const IRREVERSIBLE: Record<string, (a: Args) => string | null> = {
+  delete_ticket: (a) => `Deletes ticket ${v(a, "key")}. It disappears from every list and nothing in the app or MCP can restore it.`,
+  bulk_update_tickets: (a) => `Applies "${v(a, "action")}" to ${Array.isArray(a.ticketKeys) ? a.ticketKeys.length : "?"} tickets at once. There is no bulk undo; each ticket would have to be fixed by hand.`,
+  delete_comment: (a) => `Deletes comment ${v(a, "id")}. It can't be restored.`,
+  delete_team: (a) => `Permanently deletes team ${v(a, "id")}; its projects are left without a team.`,
+  delete_user: (a) => `Permanently deletes user ${v(a, "id")} with their sessions, watches and notifications.`,
+  disconnect_ai_tool: (a) => `Revokes AI tool ${v(a, "clientId")}'s access. It must sign in again; if it is this assistant, this conversation loses access.`,
+  send_test_email: () => "Sends a real email with the current email settings.",
+  delete_test_case: (a) => `Deletes test case ${v(a, "key")}; it can't be restored (its results are kept).`,
+  delete_test_plan: (a) => `Deletes test plan ${v(a, "key")}; it can't be restored (cases and results are kept).`,
+  delete_test_suite: (a) => `Permanently deletes suite ${v(a, "id")}, its child suites and their test points.`,
+  record_deployment: (a) => (a.environment === "PROD" && a.status !== "FAILED"
+    ? `Records ${v(a, "project")} ${v(a, "version")} as deployed to PROD. The release becomes RELEASED, its ticket list is locked for good, and watchers are notified.`
+    : null),
+  update_role_permissions: (a) => `Replaces every permission of role ${v(a, "id")} with: ${Array.isArray(a.permissions) ? a.permissions.join(", ") || "(none)" : "?"}. Everyone with this role gains or loses access immediately.`,
+  delete_tag: (a) => `Permanently deletes tag ${v(a, "id")} and removes it from every ticket.`,
+  delete_component: (a) => `Permanently deletes component ${v(a, "id")}; its tickets lose it.`,
+  delete_release: (a) => `Permanently deletes release ${v(a, "id")}; its tickets are removed from it.`,
+  mark_migration_done: (a) => `Marks the DB migration of release ${v(a, "id")} as run on PROD. This can't be unmarked.`,
+  rollback_release: (a) => `Marks release ${v(a, "id")} as rolled back on PROD. A rolled-back release can't be released again; ship a new version instead.`,
+  email_release_notes: (a) => `Emails the notes of release ${v(a, "id")} to the project team and ticket watchers.`,
+  delete_wiki_page: (a) => `Deletes wiki page ${v(a, "id")}. Nothing in the app or MCP can restore it.`,
+};
 
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
 
 export function listTools() {
-  return TOOLS.map((t) => ({
-    name: t.name,
-    description: t.description,
-    inputSchema: { type: "object", properties: t.props ?? {}, required: t.required ?? [] },
-    annotations: { readOnlyHint: t.method === "GET", destructiveHint: t.method === "DELETE" || t.name === "bulk_update_tickets" },
-  }));
+  return TOOLS.map((t) => {
+    const irr = !!IRREVERSIBLE[t.name];
+    return {
+      name: t.name,
+      description: irr ? t.description + " IRREVERSIBLE: the first call only returns a warning; repeat it with confirm: true after the user agrees." : t.description,
+      inputSchema: { type: "object", properties: irr ? { ...t.props, confirm: bool("true only after the user has agreed to the warning this tool returned") } : t.props ?? {}, required: t.required ?? [] },
+      annotations: { readOnlyHint: t.method === "GET", destructiveHint: irr || t.method === "DELETE" },
+    };
+  });
 }
 
 export function hasTool(name: string) {
@@ -399,8 +474,13 @@ export function hasTool(name: string) {
 }
 
 /** Runs a tool by invoking its route handler with a synthesized request */
-export async function callTool(name: string, args: Args, origin: string, forwardedFor: string): Promise<ToolResult> {
+export async function callTool(name: string, rawArgs: Args, origin: string, forwardedFor: string): Promise<ToolResult> {
   const tool = byName.get(name)!;
+  const { confirm, ...args } = rawArgs; // confirm is ours: never forwarded to the route
+  const warning = IRREVERSIBLE[name]?.(args);
+  if (warning && confirm !== true) {
+    return { content: [{ type: "text", text: `NOT DONE - needs the user's confirmation. ${warning}\nShow the user this warning and ask whether to go ahead. Only if they say yes, call ${name} again with the same arguments plus confirm: true.` }] };
+  }
   const call = async (init: RequestInit, a: Args) => {
     const rest = { ...a };
     const params: Record<string, string> = {};

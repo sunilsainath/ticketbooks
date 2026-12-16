@@ -221,7 +221,7 @@ ALTER TABLE "CommitLink" ADD CONSTRAINT "CommitLink_ticketId_fkey" FOREIGN KEY (
 CREATE UNIQUE INDEX "WikiPage_org_slug_key" ON "WikiPage"("slug") WHERE "projectId" IS NULL;
 
 -- Everyone who works on tickets can edit the wiki. Admin already has "*".
--- release.manage and release.deploy_prod are NOT granted here: an admin gives them to roles on the Roles screen.
+-- release.manage and release.deploy_prod are NOT granted here: a super admin gives them to roles in Settings > Roles (or the update_role_permissions MCP tool).
 UPDATE "Role"
 SET "permissions" = "permissions" || '["wiki.edit"]'::jsonb
 WHERE "name" IN ('Manager', 'Employee')

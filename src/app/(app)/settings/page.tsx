@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { UserCog, Building2, Mail, ShieldCheck, Send, Timer, Bot } from "lucide-react";
+import { UserCog, Building2, Mail, ShieldCheck, Send, Timer, Bot, KeyRound } from "lucide-react";
 import { api, ApiError } from "@/lib/client";
 import { Input, Select, Label, Skeleton } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ const TABS = [
   { key: "email", label: "Email", icon: Mail, perm: "settings.manage" },
   { key: "security", label: "Security", icon: ShieldCheck },
   { key: "ai", label: "AI tools", icon: Bot },
+  { key: "roles", label: "Roles", icon: KeyRound, perm: "*" },
 ] as const;
 
 export default function SettingsPage() {
@@ -33,7 +34,7 @@ export default function SettingsPage() {
       <h1 className="text-lg font-bold tracking-tight">Settings</h1>
 
       <div role="tablist" className="flex flex-wrap gap-1 rounded-xl border bg-card p-1">
-        {TABS.filter((t) => !("perm" in t) || canManageSettings).map(({ key, label, icon: Icon }) => (
+        {TABS.filter((t) => !("perm" in t) || (t.perm === "*" ? me.permissions.includes("*") : canManageSettings)).map(({ key, label, icon: Icon }) => (
           <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={cn("flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors",
               tab === key ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
@@ -48,6 +49,7 @@ export default function SettingsPage() {
       {tab === "email" && <EmailTab />}
       {tab === "security" && <SecurityTab />}
       {tab === "ai" && <AiToolsTab />}
+      {tab === "roles" && <RolesTab />}
     </div>
   );
 }
@@ -588,6 +590,63 @@ function AiToolsTab() {
       </section>
 
       <CiTokensSection />
+    </div>
+  );
+}
+
+type RoleRow = { id: string; name: string; description: string | null; permissions: string[]; _count: { users: number } };
+
+/** Super admins choose what each role may do. Saving one role at a time keeps a mistake small. */
+function RolesTab() {
+  const { toast } = useToast();
+  const [roles, setRoles] = useState<RoleRow[] | null>(null);
+  const [catalog, setCatalog] = useState<{ key: string; label: string; description: string }[]>([]);
+  const [draft, setDraft] = useState<Record<string, string[]>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<{ roles: RoleRow[]; catalog: typeof catalog }>("/api/roles").then((d) => {
+      setRoles(d.roles); setCatalog(d.catalog);
+      setDraft(Object.fromEntries(d.roles.map((r) => [r.id, r.permissions])));
+    }).catch((e) => toast({ title: e instanceof ApiError ? e.message : "Failed to load roles", variant: "error" }));
+  }, [toast]);
+
+  if (!roles) return <Skeleton className="h-96" />;
+  const toggle = (roleId: string, key: string) =>
+    setDraft((d) => ({ ...d, [roleId]: d[roleId].includes(key) ? d[roleId].filter((p) => p !== key) : [...d[roleId], key] }));
+  const dirty = (r: RoleRow) => [...draft[r.id]].sort().join() !== [...r.permissions].sort().join();
+  const save = async (r: RoleRow) => {
+    setBusy(r.id);
+    try {
+      const res = await api<{ role: { permissions: string[] } }>(`/api/roles/${r.id}`, { method: "PATCH", json: { permissions: draft[r.id] } });
+      setRoles((rs) => rs!.map((x) => (x.id === r.id ? { ...x, permissions: res.role.permissions } : x)));
+      toast({ title: `${r.name} saved`, description: "Signed-in users get the change within a few seconds.", variant: "success" });
+    } catch (e) {
+      toast({ title: e instanceof ApiError ? e.message : "Failed to save", variant: "error" });
+    } finally { setBusy(null); }
+  };
+
+  return (
+    <div className="space-y-4">
+      {roles.map((r) => (
+        <section key={r.id} className="rounded-xl border bg-card p-5 shadow-sm" data-testid={`role-${r.name}`}>
+          <div className="mb-3 flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-semibold">{r.name}</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">{r.description ?? ""} {r._count.users} user{r._count.users === 1 ? "" : "s"}</p>
+            </div>
+            <Button size="sm" disabled={!dirty(r) || busy === r.id} onClick={() => save(r)}>{busy === r.id ? "Saving..." : "Save"}</Button>
+          </div>
+          <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+            {catalog.map((p) => (
+              <label key={p.key} className="flex cursor-pointer items-start gap-2 text-xs" title={p.description}>
+                <input type="checkbox" className="mt-0.5 accent-primary" checked={draft[r.id].includes(p.key)} onChange={() => toggle(r.id, p.key)} />
+                <span><span className="font-medium">{p.label}</span> <span className="text-muted-foreground">{p.description}</span></span>
+              </label>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
