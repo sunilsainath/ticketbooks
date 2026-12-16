@@ -47,7 +47,8 @@ export type ChecklistInput = {
   status: string;
   version: string;
   releasedVersions: string[];
-  tickets: { key: string; statusCategory: string }[];
+  /** hidden: the viewer may not see this ticket, so it is only counted, never named */
+  tickets: { key: string; statusCategory: string; hidden?: boolean }[];
   /** null = no test plan linked */
   plan: { key: string; counts: OutcomeCounts } | null;
   signedOff: boolean;
@@ -66,9 +67,10 @@ export function computeChecklist(i: ChecklistInput): Checklist {
   add("order", "Version order", i.status === "RELEASED" ? { ok: true, reason: "Already released" } : versionOrderCheck(i.version, i.releasedVersions));
 
   const open = i.tickets.filter((t) => t.statusCategory !== "DONE");
+  const named = open.filter((t) => !t.hidden), unseen = open.length - named.length;
   add("tickets", "All tickets are done", !i.tickets.length
     ? { ok: false, reason: "The release has no tickets" }
-    : open.length ? { ok: false, reason: `${open.length} not done: ${open.slice(0, 5).map((t) => t.key).join(", ")}${open.length > 5 ? ", ..." : ""}` }
+    : open.length ? { ok: false, reason: `${open.length} not done: ${[...named.slice(0, 5).map((t) => t.key), ...(named.length > 5 ? ["..."] : []), ...(unseen ? [`${unseen} you can't see`] : [])].join(", ")}` }
     : { ok: true, reason: `${i.tickets.length} done` });
 
   if (i.plan) {

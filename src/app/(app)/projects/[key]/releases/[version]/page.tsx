@@ -24,6 +24,7 @@ type Detail = {
   };
   tickets: { id: string; key: string; title: string; type: { name: string }; status: { name: string; color: string; category: string }; shippedTitle: string | null }[];
   deployments: { id: string; environment: string; status: string; commitSha: string | null; source: string; notes: string | null; deployedAt: string; deployedBy: Person }[];
+  hiddenTicketCount: number;
   checklist: Checklist;
   permissions: ReleasePerms;
 };
@@ -120,7 +121,7 @@ export default function ReleasePage({ params }: { params: Promise<{ key: string;
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <section className="rounded-xl border bg-card p-4 shadow-sm">
-            <h2 className="mb-3 text-sm font-semibold">Tickets ({data.tickets.length})</h2>
+            <h2 className="mb-3 text-sm font-semibold">Tickets ({data.tickets.length + data.hiddenTicketCount})</h2>
             {perm.manage && !locked && (
               <form onSubmit={addTickets} className="mb-3 flex gap-2">
                 <Input value={keys} onChange={(e) => setKeys(e.target.value)} placeholder={`${PK}-12, ${PK}-13`} aria-label="Ticket keys to add" />
@@ -128,7 +129,8 @@ export default function ReleasePage({ params }: { params: Promise<{ key: string;
               </form>
             )}
             {locked && <p className="mb-3 text-xs text-muted-foreground">{r.status === "RELEASED" ? "Released: the ticket list is locked. Further changes need a new version." : "Rolled back: the ticket list is locked. Add these tickets to a newer version."}</p>}
-            {grouped.length === 0 ? <p className="text-xs text-muted-foreground">No tickets yet.</p> : grouped.map(([type, rows]) => (
+            {data.hiddenTicketCount > 0 && <p className="mb-3 text-xs text-muted-foreground" data-testid="hidden-tickets">{data.hiddenTicketCount} more ticket{data.hiddenTicketCount === 1 ? "" : "s"} you don't have access to.</p>}
+            {grouped.length === 0 && data.hiddenTicketCount === 0 ? <p className="text-xs text-muted-foreground">No tickets yet.</p> : grouped.map(([type, rows]) => (
               <div key={type} className="mb-3">
                 <h3 className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><TypeIcon name={type} size="sm" /> {type} ({rows.length})</h3>
                 <ul className="divide-y rounded-lg border">

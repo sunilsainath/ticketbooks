@@ -50,7 +50,7 @@ export const GET = authRoute(async (_req, user, ctx: Ctx) => {
       take: 200,
     }),
     db.attachment.findMany({ where: { ticketId: t.id }, include: { uploader: { select: { firstName: true, lastName: true } } }, orderBy: { createdAt: "desc" } }),
-    releasesOfTicket(t.id),
+    releasesOfTicket(user, t.id),
   ]);
 
   const emails = await db.emailEvent.findMany({

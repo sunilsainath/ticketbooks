@@ -20,7 +20,7 @@ Each project ships to PROD by strict semver version (`1.4.0`). Strike keeps the 
 
 ## API (CI token or session)
 
-- `GET /api/releases/gate?project=OPS&version=1.4.0` returns `{ ready, items }`: 200 when ready, 409 when not.
+- `GET /api/releases/gate?project=OPS&version=1.4.0` returns `{ ready, checklist: [{ id, label, ok, reason }], release }`: 200 when ready, 409 when not.
 - `POST /api/releases/deployments` with `{ project, version, environment: "QA"|"PROD", status?, commitSha?, notes? }`. PROD applies the same gate (409 when not ready).
 
 See `release-gate.yml` for the GitHub Action template (needs a `STRIKE_CI_TOKEN` secret and branch protection requiring the check).

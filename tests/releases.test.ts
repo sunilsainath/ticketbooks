@@ -23,7 +23,7 @@ const newTicket = async (done = true, pid = projectId) => {
   return t;
 };
 const open = (r: { id: string }) => rel.findRelease(r.id);
-const failing = async (r: { id: string }) => (await rel.checklistFor(await open(r))).items.filter((i) => !i.ok).map((i) => i.id);
+const failing = async (r: { id: string }) => (await rel.checklistFor(await open(r), admin)).items.filter((i) => !i.ok).map((i) => i.id);
 /** A release that passes every check except what a test breaks. */
 const ready = async (version: string, extra: { hasMigration?: boolean } = {}) => {
   const r = await rel.createRelease(manager, projectKey, { version, ...extra });
@@ -180,7 +180,7 @@ describe("PROD deployment", () => {
     const snap = await db.releaseTicket.findFirstOrThrow({ where: { releaseId: r.id, ticketId: t.id } });
     expect(snap.shippedTitle).toBe("Scratch work");
     expect(snap.shippedStatus).not.toBe("");
-    const shipped = await rel.shippedTickets(projectKey, t.key.toLowerCase());
+    const shipped = await rel.shippedTickets(admin, projectKey, t.key.toLowerCase());
     expect(shipped).toMatchObject([{ key: t.key, title: "Scratch work", version: "3.0.0" }]);
 
     const extra = await newTicket();
@@ -248,7 +248,7 @@ describe("rollback", () => {
     expect((await history(t.id)).map((h) => h.message)).toEqual([
       "Added to release 7.0.0", "Shipped to PROD in 7.0.0", "Rolled back from PROD in 7.0.0", "Added to release 7.0.1",
     ]);
-    expect(await rel.shippedTickets(projectKey, t.key)).toEqual([]); // rolled back is no longer on prod
+    expect(await rel.shippedTickets(admin, projectKey, t.key)).toEqual([]); // rolled back is no longer on prod
   });
 });
 
@@ -264,6 +264,44 @@ describe("found in version and ticket releases", () => {
     await updateTicket(admin, t.key, { foundInReleaseId: null });
     expect(await db.ticketHistory.count({ where: { ticketId: t.id, field: "found in version" } })).toBe(2);
     const shippedOne = await db.releaseTicket.findFirstOrThrow({ where: { releaseId: released.id } });
-    expect(await rel.releasesOfTicket(shippedOne.ticketId)).toEqual(expect.arrayContaining([expect.objectContaining({ version: released.version, status: "RELEASED", prodDeployedAt: expect.any(Date) })]));
+    expect(await rel.releasesOfTicket(admin, shippedOne.ticketId)).toEqual(expect.arrayContaining([expect.objectContaining({ version: released.version, status: "RELEASED", prodDeployedAt: expect.any(Date) })]));
+  });
+});
+
+describe("visibility and live status", () => {
+  it("an employee who cannot see tickets gets none of them, only counts, but the gate stays correct", async () => {
+    const r = await rel.createRelease(manager, projectKey, { version: "10.0.0" });
+    const secret = await newTicket(false); // reported by nobody, no team: out of the employee's scope
+    await db.ticket.update({ where: { id: secret.id }, data: { assigneeId: admin.id, reporterId: admin.id } });
+    await rel.addTickets(manager, r.id, [secret.key]);
+    await rel.signOff(approver, r.id, true);
+
+    const seenByAdmin = await rel.getRelease(admin, r.id);
+    expect(seenByAdmin.tickets.map((t) => t.key)).toEqual([secret.key]);
+    const emp = await rel.getRelease(nobody, r.id);
+    expect(emp.tickets).toEqual([]);
+    expect(emp.hiddenTicketCount).toBe(1);
+    expect(JSON.stringify(emp)).not.toContain(secret.key);
+    const item = emp.checklist.items.find((i) => i.id === "tickets")!;
+    expect(item.ok).toBe(false); // still blocked: computed over all tickets
+    expect(item.reason).toBe("1 not done: 1 you can't see");
+
+    await db.ticket.update({ where: { id: secret.id }, data: { statusId: doneId } });
+    await rel.signOff(approver, r.id, true);
+    await rel.recordDeployment(approver, await open(r), { environment: "PROD", status: "SUCCESS" }, false);
+    expect(await rel.shippedTickets(nobody, projectKey, secret.key)).toEqual([]);
+    expect(await rel.shippedTickets(nobody, projectKey)).toEqual([]);
+    expect((await rel.shippedTickets(admin, projectKey, secret.key)).length).toBe(1);
+  });
+
+  it("the list and ticket releases show the live status, not the last stored one", async () => {
+    const { r, t } = await ready("11.0.0");
+    const status = async () => (await rel.listReleases(admin, projectKey)).releases.find((x) => x.id === r.id)!.status;
+    expect(await status()).toBe("READY");
+    await db.ticket.update({ where: { id: t.id }, data: { statusId: todoId } });
+    expect(await status()).toBe("PLANNED"); // never been in QA, so not IN_QA
+    expect((await rel.releasesOfTicket(admin, t.id))[0].status).toBe("PLANNED");
+    await db.ticket.update({ where: { id: t.id }, data: { statusId: doneId } });
+    expect(await status()).toBe("READY");
   });
 });

@@ -3,9 +3,11 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { audit, recordHistory } from "@/lib/history";
-import { can, type SessionUser } from "@/lib/rbac";
+import { can, ticketScopeFor, type SessionUser } from "@/lib/rbac";
 import { countOutcomes } from "@/lib/testcases/rules";
 import { computeChecklist, parseSemver, type Checklist } from "./rules";
+
+const scopeOf = (u: SessionUser) => ({ deletedAt: null, ...ticketScopeFor(u) });
 
 const userRef = { select: { id: true, firstName: true, lastName: true, avatarUrl: true } } as const;
 const OPEN = ["PLANNED", "IN_QA", "READY"];
@@ -67,25 +69,41 @@ type ReleaseRow = Awaited<ReturnType<typeof findRelease>>;
 const ticketSel = { select: { id: true, key: true, title: true, deletedAt: true, type: { select: { name: true } }, status: { select: { name: true, color: true, category: true } }, assignee: userRef } } as const;
 
 /** The PROD-readiness checklist, from live data. Used by the UI, the gate and the deploy call. */
-export async function checklistFor(r: ReleaseRow): Promise<Checklist> {
-  const [rows, released, points, plan] = await Promise.all([
-    db.releaseTicket.findMany({ where: { releaseId: r.id, ticket: { deletedAt: null } }, select: { ticket: { select: { key: true, status: { select: { category: true } } } } } }),
+export async function checklistFor(r: ReleaseRow, viewer: SessionUser): Promise<Checklist> {
+  const [rows, visible, released, points, plan] = await Promise.all([
+    db.releaseTicket.findMany({ where: { releaseId: r.id, ticket: { deletedAt: null } }, select: { ticketId: true, ticket: { select: { key: true, status: { select: { category: true } } } } } }),
+    db.releaseTicket.findMany({ where: { releaseId: r.id, ticket: scopeOf(viewer) }, select: { ticketId: true } }),
     db.release.findMany({ where: { projectId: r.projectId, status: "RELEASED", id: { not: r.id } }, select: { version: true } }),
     r.testPlanId ? db.testPoint.findMany({ where: { suite: { planId: r.testPlanId }, testCase: { deletedAt: null } }, select: { lastResult: true } }) : Promise.resolve([]),
     r.testPlanId ? db.testPlan.findUnique({ where: { id: r.testPlanId }, select: { key: true } }) : Promise.resolve(null),
   ]);
+  const seen = new Set(visible.map((v) => v.ticketId));
   return computeChecklist({
     status: r.status, version: r.version, releasedVersions: released.map((x) => x.version),
-    tickets: rows.map((x) => ({ key: x.ticket.key, statusCategory: x.ticket.status.category })),
+    // The checklist covers ALL tickets so the gate stays correct; ones the viewer can't see are only counted.
+    tickets: rows.map((x) => ({ key: x.ticket.key, statusCategory: x.ticket.status.category, hidden: !seen.has(x.ticketId) })),
     plan: plan ? { key: plan.key, counts: countOutcomes(points) } : null,
     signedOff: Boolean(r.signedOffById),
   });
 }
 
-/** Keeps the stored PLANNED / IN_QA / READY label in step with the checklist. Terminal states are left alone. */
-async function syncStatus(r: ReleaseRow, checklist: Checklist): Promise<string> {
+/**
+ * Live status of an open release: READY exactly when the checklist passes, otherwise IN_QA once it has
+ * been in QA, else PLANNED. Terminal states are untouched. Never trust the stored value for display.
+ */
+function liveStatus(status: string, ready: boolean, hasQa: boolean): string {
+  if (!OPEN.includes(status)) return status;
+  if (ready) return "READY";
+  return status === "IN_QA" || hasQa ? "IN_QA" : "PLANNED";
+}
+
+/** Persists the live status when it differs from the stored one. */
+export async function currentStatus(r: { id: string; status: string }, ready: boolean): Promise<string> {
   if (!OPEN.includes(r.status)) return r.status;
-  const next = checklist.ready ? "READY" : r.status === "PLANNED" ? "PLANNED" : "IN_QA";
+  return liveStatus(r.status, ready, Boolean(await db.deployment.count({ where: { releaseId: r.id, environment: "QA", status: "SUCCESS" } })));
+}
+async function syncStatus(r: ReleaseRow, checklist: Checklist): Promise<string> {
+  const next = await currentStatus(r, checklist.ready);
   if (next !== r.status) await db.release.update({ where: { id: r.id }, data: { status: next } });
   return next;
 }
@@ -103,12 +121,14 @@ export async function listReleases(actor: SessionUser, projectKey: string) {
     where: { projectId: project.id },
     include: { _count: { select: { tickets: true } }, deployments: { orderBy: { deployedAt: "desc" } } },
   });
+  const live = await Promise.all(rows.map(async (r) => (OPEN.includes(r.status) ? (await checklistFor({ ...r, project: { id: project.id, key: project.key, name: project.name } }, actor)).ready : false)));
   const releases = rows
-    .map(({ deployments, _count, notes: _n, ...r }) => {
+    .map(({ deployments, _count, notes: _n, ...r }, idx) => {
+      const status = liveStatus(r.status, live[idx], deployments.some((d) => d.environment === "QA" && d.status === "SUCCESS"));
       const ok = (env: string) => deployments.find((d) => d.environment === env && d.status === "SUCCESS")?.deployedAt ?? null;
       return {
-        ...r, ticketCount: _count.tickets, qaDeployedAt: ok("QA"), prodDeployedAt: ok("PROD"),
-        migrationPending: r.hasMigration && r.status === "RELEASED" && !r.migrationRunAt,
+        ...r, status, ticketCount: _count.tickets, qaDeployedAt: ok("QA"), prodDeployedAt: ok("PROD"),
+        migrationPending: r.hasMigration && status === "RELEASED" && !r.migrationRunAt,
       };
     })
     .sort((a, b) => compareDesc(a.version, b.version));
@@ -123,11 +143,12 @@ const compareDesc = (a: string, b: string) => { const x = parseSemver(a)!, y = p
 
 export async function getRelease(actor: SessionUser, id: string) {
   const r = await findRelease(id);
-  const [checklist, tickets, deployments, plan] = await Promise.all([
-    checklistFor(r),
-    db.releaseTicket.findMany({ where: { releaseId: id, ticket: { deletedAt: null } }, include: { ticket: ticketSel }, orderBy: { addedAt: "asc" } }),
+  const [checklist, tickets, deployments, plan, total] = await Promise.all([
+    checklistFor(r, actor),
+    db.releaseTicket.findMany({ where: { releaseId: id, ticket: scopeOf(actor) }, include: { ticket: ticketSel }, orderBy: { addedAt: "asc" } }),
     db.deployment.findMany({ where: { releaseId: id }, orderBy: { deployedAt: "desc" } }),
     r.testPlanId ? db.testPlan.findUnique({ where: { id: r.testPlanId }, select: { id: true, key: true, name: true } }) : Promise.resolve(null),
+    db.releaseTicket.count({ where: { releaseId: id, ticket: { deletedAt: null } } }),
   ]);
   const status = await syncStatus(r, checklist);
   const userIds = [...new Set([r.signedOffById, r.migrationRunById, r.createdById, ...deployments.map((d) => d.deployedById)].filter((x): x is string => Boolean(x)))];
@@ -139,6 +160,7 @@ export async function getRelease(actor: SessionUser, id: string) {
       migrationPending: r.hasMigration && status === "RELEASED" && !r.migrationRunAt,
     },
     tickets: tickets.map((x) => ({ ...x.ticket, addedAt: x.addedAt, shippedTitle: x.shippedTitle, shippedStatus: x.shippedStatus })),
+    hiddenTicketCount: Math.max(0, total - tickets.length),
     deployments: deployments.map((d) => ({ ...d, deployedBy: by(d.deployedById) })),
     checklist,
     permissions: releasePerms(actor),
@@ -146,12 +168,13 @@ export async function getRelease(actor: SessionUser, id: string) {
 }
 
 /** Every ticket shipped to PROD in a project, newest release first. Searchable by key or title. */
-export async function shippedTickets(projectKey: string, q?: string) {
+export async function shippedTickets(actor: SessionUser, projectKey: string, q?: string) {
   const project = await projectByKey(projectKey);
   const term = q?.trim();
   const rows = await db.releaseTicket.findMany({
     where: {
       release: { projectId: project.id, status: "RELEASED" },
+      ticket: scopeOf(actor),
       ...(term ? { OR: [{ shippedTitle: { contains: term, mode: "insensitive" } }, { ticket: { key: { contains: term, mode: "insensitive" } } }, { ticket: { title: { contains: term, mode: "insensitive" } } }] } : {}),
     },
     include: { release: { select: { id: true, version: true, releasedAt: true } }, ticket: { select: { key: true, title: true, status: { select: { name: true } } } } },
@@ -287,7 +310,7 @@ export async function recordDeployment(actor: SessionUser, r: ReleaseRow, input:
   if (r.status === "ROLLED_BACK") throw conflict(`Release ${r.version} was rolled back. Create a new version.`);
   if (r.status === "RELEASED" && !prod) throw conflict(`Release ${r.version} is already on PROD`);
   if (prod && input.status === "SUCCESS") {
-    const checklist = await checklistFor(r);
+    const checklist = await checklistFor(r, actor);
     if (!checklist.ready) throw conflict(`Not ready for PROD: ${checklist.items.filter((i) => !i.ok).map((i) => i.reason).join("; ")}`);
   }
   const d = await db.deployment.create({
@@ -323,7 +346,11 @@ export async function rollback(actor: SessionUser, id: string, notes?: string) {
 }
 
 /** A ticket's releases, for the ticket page: version, status and when it reached PROD. */
-export async function releasesOfTicket(ticketId: string) {
-  const rows = await db.releaseTicket.findMany({ where: { ticketId }, include: { release: { include: { deployments: { where: { environment: "PROD", status: "SUCCESS" }, orderBy: { deployedAt: "asc" }, take: 1 } } } }, orderBy: { addedAt: "desc" } });
-  return rows.map((x) => ({ id: x.release.id, version: x.release.version, status: x.release.status, prodDeployedAt: x.release.deployments[0]?.deployedAt ?? null }));
+export async function releasesOfTicket(actor: SessionUser, ticketId: string) {
+  const rows = await db.releaseTicket.findMany({ where: { ticketId }, include: { release: { include: { project: { select: { id: true, key: true, name: true } }, deployments: { where: { environment: "PROD", status: "SUCCESS" }, orderBy: { deployedAt: "asc" }, take: 1 } } } }, orderBy: { addedAt: "desc" } });
+  return Promise.all(rows.map(async (x) => ({
+    id: x.release.id, version: x.release.version,
+    status: OPEN.includes(x.release.status) ? await currentStatus(x.release, (await checklistFor(x.release, actor)).ready) : x.release.status,
+    prodDeployedAt: x.release.deployments[0]?.deployedAt ?? null,
+  })));
 }
